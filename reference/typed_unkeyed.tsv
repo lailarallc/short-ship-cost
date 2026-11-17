@@ -1,0 +1,77 @@
+# Typed figures this repo prints with no canon key (owner, 2026-11-15; plan U19, U22).
+# One row per figure per location. The platform's fleet check holds the row count to a ceiling that only
+# falls: give a figure a key (or stop printing it) and delete its row. listed=yes: the read map names it, and
+# U19 owes its key; listed=no: U22 works it down. Generated from the 2026-11-15 manifest pass.
+file_line	printed	exact_value	meaning	source	kind	listed
+README.md:117	5 product lines	5	product-line count	reference/canonical_values.json universe.product_lines.all_time	prose-only	no
+README.md:117	6 retailers	6	retailer count	reference/canonical_values.json universe.retailers.all_time	prose-only	no
+README.md:117	3 distributors	3	distributor count	reference/canonical_values.json universe.distributors.all_time	prose-only	no
+README.md:124	69% fill rate	69	superseded original-engine fill rate (provenance history)	prose only	prose-only	no
+README.md:124	$33.1M	33100000	superseded original-engine short-ship cost (provenance history)	prose only	prose-only	no
+README.md:128	$6.6M	6600000	superseded first-rebuild short-ship cost (provenance history)	prose only	prose-only	no
+README.md:128	92.7% fill	92.7	superseded first-rebuild fill rate (provenance history)	prose only	prose-only	no
+README.md:130	99.3%	99.31	current fill rate	meta.json overall_fill_rate	repo-export	yes
+README.md:130	$888K	887699.01	current total short-ship cost	sum of cost_summary.json [*].total_cost	repo-export	yes
+README.md:21	Walmart 3% of the wholesale price on each short case	3	Walmart short-ship fine rate	constant scripts/rebuild_from_platform.py:79 FINE_SCHEDULE; web/public/data/meta.json cost_parameters.fine_walmart.value	assumption	no
+README.md:21	Costco $250 flat fee per any-short PO	250	Costco short-ship flat fine per PO	constant scripts/rebuild_from_platform.py:80; meta.json cost_parameters.fine_costco.value	assumption	no
+README.md:30	99.3%	99.31	portfolio fill rate, full window	meta.json overall_fill_rate	repo-export	yes
+README.md:31	$888K over three years	887699.01	total short-ship cost, 3-year	sum of cost_summary.json [*].total_cost	repo-export	yes
+README.md:31	$296K/yr	295899.67	total short-ship cost, annual (3-year / 3)	sum of cost_summary.json [*].total_cost / 3	repo-export	yes
+README.md:35	$523K	523326.17	forgone revenue, 3-year	cost_summary.json [dimension=forgone_revenue].total_cost	repo-export	no
+README.md:35	$174K	174442.06	forgone revenue, annual	cost_summary.json [forgone_revenue].total_cost / 3	repo-export	no
+README.md:35	0.69%	0.69	forgone revenue, % of shipped revenue	cost_summary.json [forgone_revenue].pct_of_shipped = 0.0069	repo-export	no
+README.md:36	$158K	158068.38	compliance fines, 3-year	cost_summary.json [compliance_fines].total_cost	repo-export	no
+README.md:36	$53K	52689.46	compliance fines, annual	cost_summary.json [compliance_fines].total_cost / 3	repo-export	no
+README.md:36	0.21%	0.21	compliance fines, % of shipped	cost_summary.json [compliance_fines].pct_of_shipped	repo-export	no
+README.md:37	$119K	118813.97	short-ship chargebacks, 3-year	cost_summary.json [chargebacks].total_cost	repo-export	no
+README.md:37	$40K	39604.66	short-ship chargebacks, annual	cost_summary.json [chargebacks].total_cost / 3	repo-export	no
+README.md:37	0.16%	0.16	chargebacks, % of shipped	cost_summary.json [chargebacks].pct_of_shipped	repo-export	no
+README.md:38	$87K	87490.49	short-ship deductions, 3-year	cost_summary.json [deductions].total_cost	repo-export	no
+README.md:38	$29K	29163.5	short-ship deductions, annual	cost_summary.json [deductions].total_cost / 3	repo-export	no
+README.md:38	0.12%	0.12	deductions, % of shipped	cost_summary.json [deductions].pct_of_shipped	repo-export	no
+README.md:4	~$25M	25000000	company revenue scale	prose only	prose-only	no
+README.md:42	$91K/yr	90709.87	forgone contribution margin, annual (forgone revenue/3 x 0.52)	cost_summary.json [forgone_revenue].total_cost / 3 x meta.json contribution_margin_pct	repo-export	no
+README.md:42	roughly 52%	52	contribution margin pct applied to forgone revenue	constant scripts/rebuild_from_platform.py:31 CONTRIBUTION_MARGIN_PCT; meta.json contribution_margin_pct	assumption	no
+README.md:46	89%	88.73	Costco share of compliance fines, 3-year	web/public/data/cost_by_retailer.json sum(cost) where retailer=Costco, dimension=compliance_fines / cost_summary.json compliance_fines total	repo-export	no
+README.md:47	$140K of $158K	140250	Costco compliance fines, 3-year (of 158068.38 total)	cost_by_retailer.json sum where retailer=Costco, dimension=compliance_fines	repo-export	no
+README.md:47	$250 flat fee	250	Costco flat fine per PO	constant scripts/rebuild_from_platform.py:80	assumption	no
+README.md:49	$212K	211856.68	Costco total short-ship cost, 3-year	cost_by_retailer.json sum(cost) where retailer=Costco	repo-export	no
+README.md:49	24% of total	23.87	Costco share of total short-ship cost	cost_by_retailer.json Costco total / 887699.01	repo-export	no
+README.md:51	99.3% average fill	99.31	portfolio fill rate	meta.json overall_fill_rate	repo-export	yes
+README.md:53	$514K	513918.46	recovery at 99% line-level floor	web/public/data/buffer_scenarios.json scenarios[3].total_recovery	repo-export	no
+README.md:53	57.9%	57.89	recovery share at 99% floor	buffer_scenarios.json scenarios[3].recovery_pct	repo-export	no
+README.md:57	Baseline (99.3% avg) $888K	887699.01	baseline total cost	sum of cost_summary.json [*].total_cost	repo-export	yes
+README.md:58	$580K	579762.92	total short-ship cost at 95% line-fill floor, 3-year	buffer_scenarios.json scenarios[0].total_cost	repo-export	no
+README.md:58	$308K	307936.1	recovery at 95% floor	buffer_scenarios.json scenarios[0].total_recovery	repo-export	no
+README.md:58	34.7%	34.69	recovery share at 95% floor	buffer_scenarios.json scenarios[0].recovery_pct	repo-export	no
+README.md:59	$482K	482175.86	total cost at 97% floor	buffer_scenarios.json scenarios[1].total_cost	repo-export	no
+README.md:59	$406K	405523.15	recovery at 97% floor	buffer_scenarios.json scenarios[1].total_recovery	repo-export	no
+README.md:59	45.7%	45.68	recovery share at 97% floor	buffer_scenarios.json scenarios[1].recovery_pct	repo-export	no
+README.md:60	$433K	432833.53	total cost at 98% floor	buffer_scenarios.json scenarios[2].total_cost	repo-export	no
+README.md:60	$455K	454865.48	recovery at 98% floor	buffer_scenarios.json scenarios[2].total_recovery	repo-export	no
+README.md:60	51.2%	51.24	recovery share at 98% floor	buffer_scenarios.json scenarios[2].recovery_pct	repo-export	no
+README.md:61	$374K	373780.55	total cost at 99% floor	buffer_scenarios.json scenarios[3].total_cost	repo-export	no
+README.md:61	$514K	513918.46	recovery at 99% floor	buffer_scenarios.json scenarios[3].total_recovery	repo-export	no
+README.md:61	57.9%	57.89	recovery share at 99% floor	buffer_scenarios.json scenarios[3].recovery_pct	repo-export	no
+scripts/rebuild_from_platform.py:31	CONTRIBUTION_MARGIN_PCT = 0.52	52	contribution margin pct	constant	assumption	no
+scripts/rebuild_from_platform.py:79	Walmart 0.03	3	Walmart fine: share of wholesale on short cases	constant FINE_SCHEDULE	assumption	no
+scripts/rebuild_from_platform.py:80	Costco 250.0	250	Costco flat fine per short PO	constant FINE_SCHEDULE	assumption	no
+scripts/rebuild_from_platform.py:81	Whole Foods 0.02 / 0.95	2	Whole Foods fine rate of PO COGS (fill threshold 0.95)	constant FINE_SCHEDULE	assumption	no
+scripts/rebuild_from_platform.py:82	Sprouts 0.01 / 0.90	1	Sprouts fine rate of PO COGS (fill threshold 0.90)	constant FINE_SCHEDULE	assumption	no
+scripts/rebuild_from_platform.py:83	Kroger 0.01 / 0.90	1	Kroger fine rate of PO COGS (fill threshold 0.90)	constant FINE_SCHEDULE	assumption	no
+scripts/rebuild_from_platform.py:84	Regional 0.01 / 0.90	1	Regional Group fine rate of PO COGS (fill threshold 0.90)	constant FINE_SCHEDULE	assumption	no
+scripts/rebuild_from_platform.py:85	UNFI 0.03 / 0.95	3	UNFI fine rate of shorted value (fill threshold 0.95)	constant FINE_SCHEDULE	assumption	no
+scripts/rebuild_from_platform.py:86	KeHE 0.02 / 0.95	2	KeHE fine rate of PO COGS (fill threshold 0.95)	constant FINE_SCHEDULE	assumption	no
+scripts/rebuild_from_platform.py:87	DPI Northwest 0.01 / 0.90	1	DPI Northwest fine rate of PO COGS (fill threshold 0.90)	constant FINE_SCHEDULE	assumption	no
+tests/test_demo_golden.py:42	523326.17	523326.17	forgone revenue, 3-year (golden pin)	cost_summary.json [forgone_revenue].total_cost	repo-export	no
+web/index.html:14	$888K	887699.01	total short-ship cost, 3-year (twitter:description)	sum of cost_summary.json [*].total_cost	repo-export	yes
+web/index.html:7	$888K	887699.01	total short-ship cost, 4 dimensions, 3-year window 2023-01-02 to 2026-01-07 (meta description)	sum of web/public/data/cost_summary.json [*].total_cost (scripts/rebuild_from_platform.py)	repo-export	yes
+web/index.html:7	99.3% fill	99.31	overall fill rate (units shipped / ordered), full window	web/public/data/meta.json overall_fill_rate = 0.9931	repo-export	yes
+web/index.html:7	4 dimensions	4	cost dimensions modeled	web/public/data/cost_summary.json list length	repo-export	no
+web/index.html:7	~$25M	25000000	company revenue scale	prose only	prose-only	no
+web/index.html:9	$888K	887699.01	total short-ship cost, 3-year (og:description)	sum of cost_summary.json [*].total_cost	repo-export	yes
+web/src/App.jsx:253	~$25M annual revenue	25000000	company revenue scale	prose only	prose-only	no
+web/src/canonical-regression.test.js:30	75_543_979.99	75543979.99	shipped revenue, full window 2023-01-02 to 2026-01-07 (asserted, 1% tolerance)	web/public/data/meta.json shipped_revenue	repo-export	yes
+web/src/canonical-regression.test.js:32	887_699.01	887699.01	total short-ship cost, 3-year (asserted, 1% tolerance)	sum of cost_summary.json [*].total_cost	repo-export	yes
+web/src/components/BufferSimulation.jsx:139	0.52	52	contribution margin fallback	constant (fallback when meta.contribution_margin_pct absent)	assumption	no
+web/src/components/CostStack.jsx:135	0.52	52	contribution margin fallback	constant (fallback when meta.contribution_margin_pct absent)	assumption	no
