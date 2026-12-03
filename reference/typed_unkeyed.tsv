@@ -22,7 +22,6 @@ README.md:36	0.21%	0.21	compliance fines, % of shipped	cost_summary.json [compli
 README.md:37	$119K	118813.97	short-ship chargebacks, 3-year	cost_summary.json [chargebacks].total_cost	repo-export	no
 README.md:37	$40K	39604.66	short-ship chargebacks, annual	cost_summary.json [chargebacks].total_cost / 3	repo-export	no
 README.md:37	0.16%	0.16	chargebacks, % of shipped	cost_summary.json [chargebacks].pct_of_shipped	repo-export	no
-README.md:38	$87K	87490.49	short-ship deductions, 3-year	cost_summary.json [deductions].total_cost	repo-export	no
 README.md:38	$29K	29163.5	short-ship deductions, annual	cost_summary.json [deductions].total_cost / 3	repo-export	no
 README.md:38	0.12%	0.12	deductions, % of shipped	cost_summary.json [deductions].pct_of_shipped	repo-export	no
 README.md:4	~$25M	25000000	company revenue scale	prose only	prose-only	no
