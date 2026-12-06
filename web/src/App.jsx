@@ -276,7 +276,8 @@ function AppShell({ data }) {
             </p>
             <p>
               Compliance fine parameters are tunable. The baseline values
-              reflect the fine schedules embedded in the platform data.
+              are model assumptions built into the synthetic data. They are
+              not any retailer&apos;s published fee schedule.
               Adjusting any parameter recalculates all downstream totals in
               real time.
             </p>
