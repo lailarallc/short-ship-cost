@@ -296,7 +296,10 @@ function AppShell({ data }) {
             </span>
           )}
         </span>
-        <span>Lailara LLC portfolio piece</span>
+        <span>
+          Built by{' '}
+          <a href="https://lailarallc.com" className="footer-link" target="_blank" rel="noopener">Lailara LLC</a>: data hygiene and process hygiene.
+        </span>
       </footer>
       <ParameterPanel
         open={panelOpen}
