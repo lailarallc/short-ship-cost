@@ -452,7 +452,7 @@ function SkuTable({
                       className={`${styles.numeric} ${styles.heatCell}`}
                       style={{ background: bg }}
                     >
-                      {v > 0 ? fmtCompact(v) : '—'}
+                      {v > 0 ? fmtCompact(v) : 'n/a'}
                     </td>
                   )
                 })}
