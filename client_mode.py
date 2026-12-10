@@ -221,7 +221,7 @@ def run(config_path: str, input_path: str, out_dir: str, *, final: bool = False)
     frame = to_frame(read, report, spec)
     summary, retailers = compute_shortship(frame, basis)
     first, last = frame["ship_date"].min(), frame["ship_date"].max()
-    window_label = f"ship dates {first.strftime('%b %d, %Y')} – {last.strftime('%b %d, %Y')}"
+    window_label = f"ship dates {first.strftime('%b %d, %Y')} to {last.strftime('%b %d, %Y')}"
 
     limitations = [f.message for f in report.findings if f.severity == "warning"]
     if not limitations:
