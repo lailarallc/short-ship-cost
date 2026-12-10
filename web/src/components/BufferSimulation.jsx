@@ -47,7 +47,7 @@ function buildScenarioBreakdown(scenario, activeDims) {
             ? `−${fmtCompact(v.recovery)}`
             : v.recovery < 0
               ? `+${fmtCompact(-v.recovery)}`
-              : '—',
+              : fmtCompact(0),
         raw: v.simulated,
       }
     })

@@ -210,9 +210,9 @@ export default function CostStack({ meta, summary, costByMonth, ordersByMonth })
         <h1 className={styles.deckTitle}>What short-shipping actually costs</h1>
         <p className={styles.deckLede}>
           A sub-1% fill shortfall costs Cinderhaven about{' '}
-          {fmtCompact(fullEconomicLoss)} over the {windowYears}-year window
-          &mdash; {fmtCompact(fullCash)} in cash penalties plus{' '}
-          {fmtCompact(fullForgoneMargin)} in forgone margin &mdash; and almost
+          {fmtCompact(fullEconomicLoss)} over the {windowYears}-year window{' '}
+          ({fmtCompact(fullCash)} in cash penalties plus{' '}
+          {fmtCompact(fullForgoneMargin)} in forgone margin) and almost
           none of it is visible, because the original orders are overwritten.
         </p>
       </header>
@@ -220,7 +220,7 @@ export default function CostStack({ meta, summary, costByMonth, ordersByMonth })
       <p className={styles.framing}>
         When a business cannot ship an order in full, standard practice is to
         edit it down and ship what inventory allows. Most systems then overwrite
-        the original&mdash;and with it, any record of what was actually demanded
+        the original, and with it, any record of what was actually demanded
         and any visibility into what that shortfall costs.
       </p>
 
@@ -230,8 +230,8 @@ export default function CostStack({ meta, summary, costByMonth, ordersByMonth })
           in{' '}
           {range.isFiltered
             ? 'economic loss over the selected period'
-            : 'economic loss from short-shipping'}{' '}
-          &mdash; {fmtCompact(cascading)} in cash penalties (compliance fines,
+            : 'economic loss from short-shipping'}
+          : {fmtCompact(cascading)} in cash penalties (compliance fines,
           chargebacks, and deductions) plus {fmtCompact(forgoneMargin)} in
           forgone contribution margin, at a {fmtPct(meta.overall_fill_rate)}{' '}
           portfolio fill rate ({fmtPct(meta.retailer_fill_rate)} retailer,{' '}
@@ -241,7 +241,7 @@ export default function CostStack({ meta, summary, costByMonth, ordersByMonth })
           Cinderhaven received {fmtCompact(demand)} in orders from retail and
           distributor partners and shipped {fmtCompact(shipped)}. The{' '}
           {fmtCompact(forgoneRevenue)} it could not ship is forgone revenue at
-          full wholesale &mdash; a top-line opportunity carried at{' '}
+          full wholesale: a top-line opportunity carried at{' '}
           {fmtPct(contributionMargin)} margin, not a cash cost, which is why the
           economic loss counts its margin rather than its full price. The cash
           penalties the shortfall triggers are easy to miss because the original
@@ -255,9 +255,9 @@ export default function CostStack({ meta, summary, costByMonth, ordersByMonth })
           Forgone revenue of {fmtCompact(forgoneRevenue)} is a top-line
           opportunity, not cash out the door; at {fmtPct(contributionMargin)}{' '}
           margin it represents {fmtCompact(forgoneMargin)} in lost contribution.
-          The {fmtCompact(cascading)} in cash penalties it triggers &mdash; led
+          The {fmtCompact(cascading)} in cash penalties it triggers (led
           by {topCascading.label.toLowerCase()} at{' '}
-          {fmtCompact(topCascading.value)} &mdash; is the part no one is
+          {fmtCompact(topCascading.value)}) is the part no one is
           attributing when the original order is overwritten.
         </p>
       )}
