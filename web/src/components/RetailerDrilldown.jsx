@@ -162,7 +162,7 @@ function RetailerChart({ rows, dims, selectedRetailer, onSelect }) {
       `${fmtCompact(top.total)}, driven by ${DIMENSION_LABEL[topDim.dim].toLowerCase()}`,
     )
   }
-  const title = titleParts.join(' — ')
+  const title = titleParts.join(': ')
 
   const pinnedRow = selectedRetailer
     ? rows.find((r) => r.retailer === selectedRetailer)
@@ -523,7 +523,7 @@ export default function RetailerDrilldown({ costByRetailer, costBySku }) {
       {insight && (
         <p className={styles.insightLine}>
           {partnerLabelCap(insight.retailer)} accounts for {fmtPct(insight.pct)} of all
-          retailer costs&mdash;{fmtCompact(insight.total)}&mdash;with{' '}
+          retailer costs ({fmtCompact(insight.total)}), with{' '}
           {insight.topDim.label.toLowerCase()} as the primary driver. The
           triage process that routes every order through manual review cannot
           see this concentration.

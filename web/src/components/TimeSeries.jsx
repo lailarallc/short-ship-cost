@@ -80,7 +80,7 @@ function buildTitle(rows, range) {
     return 'No monthly data for the selected range'
   }
   if (rows.length < 4) {
-    return `Monthly cost of shorts, ${fmtShortMonth(rows[0].month)}–${fmtShortMonth(rows[rows.length - 1].month)}`
+    return `Monthly cost of shorts, ${fmtShortMonth(rows[0].month)}-${fmtShortMonth(rows[rows.length - 1].month)}`
   }
   const half = Math.floor(rows.length / 2)
   const firstAvg = rows.slice(0, half).reduce((s, r) => s + r.total, 0) / half
@@ -92,7 +92,7 @@ function buildTitle(rows, range) {
   const change = secondAvg / firstAvg - 1
 
   const periodLabel = range.isFiltered
-    ? `${fmtShortMonth(rows[0].month)}–${fmtShortMonth(rows[rows.length - 1].month)}`
+    ? `${fmtShortMonth(rows[0].month)}-${fmtShortMonth(rows[rows.length - 1].month)}`
     : 'the analysis window'
 
   if (change > 0.10) {
@@ -101,7 +101,7 @@ function buildTitle(rows, range) {
   if (change < -0.10) {
     return `Short-shipping costs eased through ${periodLabel}`
   }
-  return 'The cost of shorts held steady — the business never saw it'
+  return 'The cost of shorts held steady: the business never saw it'
 }
 
 export default function TimeSeries({ costByMonth }) {

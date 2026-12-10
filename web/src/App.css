@@ -253,7 +253,7 @@ details[open] > .methodology-summary::before {
   margin: 0.6in 0.5in 0.7in;
 
   @bottom-left {
-    content: 'Cost of Short-Shipping Analysis — Cinderhaven Provisions';
+    content: 'Cost of Short-Shipping Analysis | Cinderhaven Provisions';
     font-family: 'Source Sans 3', 'Source Sans Pro', Helvetica, Arial,
       sans-serif;
     font-size: 9pt;

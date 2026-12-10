@@ -45,7 +45,7 @@ export default function FilterBar() {
             value={customStart}
             onChange={(e) => setCustomStart(e.target.value)}
           />
-          <span className={styles.dash}>&ndash;</span>
+          <span className={styles.dash}>-</span>
           <input
             type="month"
             className={styles.month}
@@ -59,7 +59,7 @@ export default function FilterBar() {
 
       {isFiltered && preset !== 'custom' && (
         <span className={styles.activeNote}>
-          {formatMonthLabel(startMonth)} &ndash; {formatMonthLabel(endMonth)}
+          {formatMonthLabel(startMonth)} - {formatMonthLabel(endMonth)}
         </span>
       )}
     </div>

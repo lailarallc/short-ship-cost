@@ -26,7 +26,7 @@ export default function PinnedCallout({
           className={`${styles.unpinButton} no-print`}
           onClick={onUnpin}
         >
-          Pinned &mdash; click again to unpin
+          Pinned: click again to unpin
         </button>
       </div>
       {breakdown && breakdown.length > 0 && (

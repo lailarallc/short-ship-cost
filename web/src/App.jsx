@@ -269,9 +269,9 @@ function AppShell({ data }) {
             </p>
             <p>
               The buffer simulation models structural improvements by imposing a
-              per-line fill floor &mdash; lifting every shipment line that falls
+              per-line fill floor, lifting every shipment line that falls
               below the target percentage, then recomputing all four dimensions.
-              It does not prescribe how to build the buffer &mdash; only what
+              It does not prescribe how to build the buffer, only what
               even a modest floor would recover in quantifiable costs.
             </p>
             <p>
@@ -287,7 +287,7 @@ function AppShell({ data }) {
       <footer className="footer">
         <span>
           Data window: {data.meta.time_window.start} to{' '}
-          {data.meta.time_window.end}. Platform order data &mdash;{' '}
+          {data.meta.time_window.end}. Platform order data:{' '}
           <a href="#methodology" className="footer-link">methodology</a>.
           {paramsModified && (
             <span className="footer-mod">
