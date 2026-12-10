@@ -82,7 +82,7 @@ def test_window_label_tracks_ship_date_span_not_a_hardcode(tmp_path):
     res_a = client_mode.run(str(_cfg(tmp_path, "revenue")), str(_write(tmp_path)),
                             str(tmp_path / "out_a"))
     html_a = Path(res_a["report"]).read_text(encoding="utf-8")
-    assert "Window: ship dates Jan 07, 2023 – Jan 21, 2023" in html_a
+    assert "Window: ship dates Jan 07, 2023 to Jan 21, 2023" in html_a
     assert "Jun 15, 2024" not in html_a
 
     # Span B: a single line on a different date -> the label must move with it.
@@ -92,7 +92,7 @@ def test_window_label_tracks_ship_date_span_not_a_hardcode(tmp_path):
                             str(_write(tmp_path, text=ledger_b, name="ship_b.csv")),
                             str(tmp_path / "out_b"))
     html_b = Path(res_b["report"]).read_text(encoding="utf-8")
-    assert "Window: ship dates Jun 15, 2024 – Jun 15, 2024" in html_b
+    assert "Window: ship dates Jun 15, 2024 to Jun 15, 2024" in html_b
     assert "Jan 07, 2023" not in html_b          # the label is not fixed to span A
 
     # Neither run may assert a data-independent trailing window it never computed.
