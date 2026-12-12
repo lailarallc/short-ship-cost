@@ -1,0 +1,27 @@
+name: live-375
+
+# Fleet layout check (round 9 pilot, NOT a required check). On a PR it serves
+# this PR's build on localhost inside CI and checks it at 1440, 1280 and 375 px.
+# On push to main it checks the live site after this commit's deploy finishes
+# (post-merge backstop). No path filter on purpose: the check must report on
+# every PR. Logic lives in lailarallc/reusable-workflows, pinned by full SHA.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  live-375:
+    name: live-375
+    uses: lailarallc/reusable-workflows/.github/workflows/live-375.yml@7adaf9b997c390acd437328b66d1746b01d9da4c
+    with:
+      serve_kind: ${{ github.event_name == 'push' && 'url' || 'static' }}
+      base_url: https://shortships.lailarallc.com
+      wait_for_workflow: deploy.yml
+      build_cmd: cd web && npm ci && npm run build
+      serve_dir: web/dist
+      node_version: "24"
