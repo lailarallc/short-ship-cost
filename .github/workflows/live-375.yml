@@ -17,7 +17,7 @@ permissions:
 jobs:
   live-375:
     name: live-375
-    uses: lailarallc/reusable-workflows/.github/workflows/live-375.yml@e8f8a19748abda35acbb3532cea4880cab264945
+    uses: lailarallc/reusable-workflows/.github/workflows/live-375.yml@7adaf9b997c390acd437328b66d1746b01d9da4c
     with:
       serve_kind: ${{ github.event_name == 'push' && 'url' || 'static' }}
       base_url: https://shortships.lailarallc.com
