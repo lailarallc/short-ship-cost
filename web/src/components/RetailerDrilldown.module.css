@@ -409,11 +409,6 @@
     font-size: 17px;
   }
 
-  .tableBlock {
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-  }
-
   .table {
     table-layout: auto;
     font-size: 12px;
@@ -437,5 +432,68 @@
 
   .colDim {
     width: 55px;
+  }
+}
+
+@media (max-width: 640px) {
+  /* The SKU table stacks each row as a labeled block (DS Tables > Mobile,
+     <=640px). No sideways scroll wrapper. */
+  .tableScroll {
+    overflow-x: visible;
+  }
+
+  .table,
+  .table tbody,
+  .table tr,
+  .table td {
+    display: block;
+    width: 100%;
+  }
+
+  .table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .table tr {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--color-london-90);
+  }
+
+  .table td {
+    border: none;
+    padding: 4px 12px;
+    white-space: normal;
+  }
+
+  .table td[data-label] {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+
+  .table td[data-label]::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    text-align: left;
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--color-text-secondary);
+  }
+
+  .table td:empty {
+    display: none;
+  }
+
+  .table colgroup {
+    display: none;
   }
 }
