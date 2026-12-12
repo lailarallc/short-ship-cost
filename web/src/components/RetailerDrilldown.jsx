@@ -274,6 +274,15 @@ function RetailerChart({ rows, dims, selectedRetailer, onSelect }) {
 
 // ---- SKU table -------------------------------------------------------------
 
+// Header text for the fixed SKU-table columns; also each cell's data-label
+// in the stacked phone layout.
+const SKU_COLUMN_LABEL = {
+  sku: 'SKU',
+  product_name: 'Product',
+  product_line: 'Line',
+  total: 'Total',
+}
+
 function SortableTh({ label, title, sortKey, sortBy, onSort, numeric }) {
   const active = sortBy.key === sortKey
   const ariaSort = active
@@ -284,6 +293,7 @@ function SortableTh({ label, title, sortKey, sortBy, onSort, numeric }) {
   const indicator = active ? (sortBy.dir === 'asc' ? '▲' : '▼') : ''
   return (
     <th
+      role="columnheader"
       className={numeric ? styles.numeric : undefined}
       aria-sort={ariaSort}
       title={title}
@@ -370,7 +380,7 @@ function SkuTable({
         </p>
       ) : (
       <div className={styles.tableScroll}>
-        <table className={styles.table}>
+        <table className={styles.table} role="table">
           <colgroup>
             <col className={styles.colSku} />
             <col className={styles.colProduct} />
@@ -380,28 +390,28 @@ function SkuTable({
               <col key={d} className={styles.colDim} />
             ))}
           </colgroup>
-          <thead>
-            <tr>
+          <thead role="rowgroup">
+            <tr role="row">
               <SortableTh
-                label="SKU"
+                label={SKU_COLUMN_LABEL.sku}
                 sortKey="sku"
                 sortBy={sortBy}
                 onSort={handleSort}
               />
               <SortableTh
-                label="Product"
+                label={SKU_COLUMN_LABEL.product_name}
                 sortKey="product_name"
                 sortBy={sortBy}
                 onSort={handleSort}
               />
               <SortableTh
-                label="Line"
+                label={SKU_COLUMN_LABEL.product_line}
                 sortKey="product_line"
                 sortBy={sortBy}
                 onSort={handleSort}
               />
               <SortableTh
-                label="Total"
+                label={SKU_COLUMN_LABEL.total}
                 sortKey="total"
                 sortBy={sortBy}
                 onSort={handleSort}
@@ -420,22 +430,27 @@ function SkuTable({
               ))}
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {rows.map((r) => (
               <tr
+                role="row"
                 key={r.sku}
                 className={r.isOther ? styles.otherRow : undefined}
               >
-                <td>
+                <td role="cell">
                   <span className={styles.skuCode}>{r.sku}</span>
                 </td>
-                <td>
+                <td role="cell" data-label={SKU_COLUMN_LABEL.product_name}>
                   <span className={styles.productName}>{r.product_name}</span>
                 </td>
-                <td>
+                <td role="cell" data-label={SKU_COLUMN_LABEL.product_line}>
                   <span className={styles.productLine}>{r.product_line}</span>
                 </td>
-                <td className={`${styles.numeric} ${styles.totalCell}`}>
+                <td
+                  role="cell"
+                  data-label={SKU_COLUMN_LABEL.total}
+                  className={`${styles.numeric} ${styles.totalCell}`}
+                >
                   {fmtCompact(r.total)}
                 </td>
                 {dims.map((d) => {
@@ -449,6 +464,8 @@ function SkuTable({
                   return (
                     <td
                       key={d}
+                      role="cell"
+                      data-label={DIMENSION_LABEL_SHORT[d]}
                       className={`${styles.numeric} ${styles.heatCell}`}
                       style={{ background: bg }}
                     >

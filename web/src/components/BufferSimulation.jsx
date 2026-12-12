@@ -55,6 +55,11 @@ function buildScenarioBreakdown(scenario, activeDims) {
     .sort((a, b) => b.raw - a.raw)
 }
 
+// Column header for a fill-rate scenario; also the cell's data-label in the
+// stacked phone layout.
+const scenarioLabel = (s) => `${Math.round(s.target_fill_rate * 100)}%`
+const BASELINE_LABEL = 'Baseline'
+
 function RecoveryTable({ scenarios, activeDims }) {
   const rows = ORDER.filter((d) => activeDims.has(d))
     .map((dim) => {
@@ -70,30 +75,32 @@ function RecoveryTable({ scenarios, activeDims }) {
     <div className={styles.tableBlock}>
       <h3 className={styles.tableTitle}>Per-dimension recovery</h3>
       <div className={styles.tableScroll}>
-        <table className={styles.table}>
-          <thead>
-            <tr>
-              <th>Dimension</th>
-              <th className={styles.numeric}>Baseline</th>
+        <table className={styles.table} role="table">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader">Dimension</th>
+              <th role="columnheader" className={styles.numeric}>{BASELINE_LABEL}</th>
               {scenarios.map((s) => (
-                <th key={s.target_fill_rate} className={styles.numeric}>
-                  {Math.round(s.target_fill_rate * 100)}%
+                <th role="columnheader" key={s.target_fill_rate} className={styles.numeric}>
+                  {scenarioLabel(s)}
                 </th>
               ))}
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {rows.map((r) => {
               const max = r.original || 1
               const baselineBg = hexToRgba(DIMENSION_COLOR[r.dim], 0.55)
               return (
-                <tr key={r.dim}>
-                  <td>
+                <tr role="row" key={r.dim}>
+                  <td role="cell">
                     <span className={styles.dimensionLabel}>
                       {DIMENSION_LABEL[r.dim]}
                     </span>
                   </td>
                   <td
+                    role="cell"
+                    data-label={BASELINE_LABEL}
                     className={styles.numeric}
                     style={{ background: baselineBg }}
                   >
@@ -108,6 +115,8 @@ function RecoveryTable({ scenarios, activeDims }) {
                     return (
                       <td
                         key={i}
+                        role="cell"
+                        data-label={scenarioLabel(scenarios[i])}
                         className={styles.numeric}
                         style={{ background: bg }}
                       >
