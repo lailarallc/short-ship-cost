@@ -47,8 +47,8 @@ function weightedRatio(costByChannel, ratioByChannel, fallback) {
  *  Views that carry a channel split (cost_by_retailer) scale each channel by
  *  its own ratio. Views that do not (cost_by_month, cost_by_sku, buffer
  *  scenarios) need one factor per row, so it is the per-channel ratios
- *  weighted by baseline fines: per month for cost_by_month, across the whole
- *  window for the rest. An unweighted mean would let a channel with almost no
+ *  weighted by baseline fines: per month for month rows (cost_by_month and
+ *  each SKU's by_month), across the whole window for the rest. An unweighted mean would let a channel with almost no
  *  fines move the headline as much as the largest one, and the headline would
  *  disagree with the retailer drilldown. */
 export function getRatios(params, baseline, costByRetailer = []) {
@@ -123,7 +123,7 @@ export function scaleCostBySku(rawRows, ratios) {
       const out = { month: m.month }
       for (const [k, v] of Object.entries(m)) {
         if (k === 'month') continue
-        out[k] = clampCost(v * dimRatio(k, ratios))
+        out[k] = clampCost(v * dimRatio(k, ratios, m.month))
       }
       return out
     })

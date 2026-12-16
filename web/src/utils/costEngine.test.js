@@ -123,4 +123,24 @@ describe('costEngine fine scaling', () => {
       buffer.scenarios[0].by_dimension.forgone_revenue.original,
     )
   })
+
+  test('time-filtered SKU fines match the monthly chart for the same window', () => {
+    const params = { ...baseline, fine_costco: 0 }
+    const { ratios, byMonth } = run(params)
+    const months = [...new Set(costByMonth.map((r) => r.month))].sort()
+    const window = new Set(months.slice(0, 6))
+    const chart = byMonth
+      .filter((r) => r.dimension === 'compliance_fines' && window.has(r.month))
+      .reduce((s, r) => s + r.cost, 0)
+    const skus = scaleCostBySku(costBySku, ratios)
+    let skuSum = 0
+    for (const row of skus) {
+      for (const m of row.by_month) {
+        if (window.has(m.month)) skuSum += m.compliance_fines ?? 0
+      }
+    }
+    expect(chart).toBeGreaterThan(0)
+    // SKU month cells are rounded to cents upstream.
+    expect(Math.abs(skuSum - chart)).toBeLessThan(5)
+  })
 })
