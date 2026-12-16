@@ -310,3 +310,17 @@ context, so re-asking the user is the unblock, not rephrasing the command.
 **Tags:** classifier, permissions, tool-calls, verification, batching
 
 ---
+
+### 2026-12-16 — `sed -i` stripped CRLF from PLAN.md again
+
+**Attempted:** a one-line `sed -i` edit to PLAN.md's Next review date.
+
+**Why it didn't work:** same cause as the 2026-09-03 entry: Git Bash
+`sed -i` writes LF, and PLAN.md is stored CRLF, so `git diff --numstat`
+showed the whole file changed (697/643).
+
+**What worked:** caught by checking `git diff --numstat` before committing;
+rewrote the file with CRLF endings from Python. Use Python with
+`newline=''` (or the Edit tool) for every edit to the CRLF-stored files:
+PLAN.md, HANDOFF.md, DECISIONS.md, FAILURES.md.
+
