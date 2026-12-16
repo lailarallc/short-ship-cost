@@ -30,15 +30,55 @@ const FINE_KEY_TO_CHANNEL = {
   fine_dpi_northwest: 'DPI Northwest',
 }
 
-/** Build per-channel ratios for compliance_fines. */
-export function getRatios(params, baseline) {
+/** Weighted mean of per-channel ratios, weighted by each channel's baseline
+ *  fines. Falls back to `fallback` when the weights sum to zero. */
+function weightedRatio(costByChannel, ratioByChannel, fallback) {
+  let base = 0
+  let scaled = 0
+  for (const [channel, cost] of costByChannel) {
+    base += cost
+    scaled += cost * (ratioByChannel[channel] ?? 1)
+  }
+  return base > 0 ? scaled / base : fallback
+}
+
+/** Build per-channel ratios for compliance_fines.
+ *
+ *  Views that carry a channel split (cost_by_retailer) scale each channel by
+ *  its own ratio. Views that do not (cost_by_month, cost_by_sku, buffer
+ *  scenarios) need one factor per row, so it is the per-channel ratios
+ *  weighted by baseline fines: per month for cost_by_month, across the whole
+ *  window for the rest. An unweighted mean would let a channel with almost no
+ *  fines move the headline as much as the largest one, and the headline would
+ *  disagree with the retailer drilldown. */
+export function getRatios(params, baseline, costByRetailer = []) {
   const fines = {}
   for (const key of Object.keys(baseline)) {
     if (!key.startsWith('fine_')) continue
     const channel = FINE_KEY_TO_CHANNEL[key] ?? key
     fines[channel] = safeRatio(params[key], baseline[key])
   }
-  return { compliance_fines: fines }
+
+  const total = new Map()
+  const byMonth = new Map()
+  for (const r of costByRetailer) {
+    if (r.dimension !== 'compliance_fines') continue
+    total.set(r.retailer, (total.get(r.retailer) || 0) + r.cost)
+    if (!byMonth.has(r.month)) byMonth.set(r.month, new Map())
+    const m = byMonth.get(r.month)
+    m.set(r.retailer, (m.get(r.retailer) || 0) + r.cost)
+  }
+  const portfolio = weightedRatio(total, fines, 1)
+  const fineMonthRatio = {}
+  for (const [month, m] of byMonth) {
+    fineMonthRatio[month] = weightedRatio(m, fines, portfolio)
+  }
+
+  return {
+    compliance_fines: fines,
+    compliance_fines_portfolio: portfolio,
+    compliance_fines_by_month: fineMonthRatio,
+  }
 }
 
 /** Per-(dim, retailer) scaling factor. */
@@ -47,12 +87,13 @@ export function ratioFor(dim, retailer, ratios) {
   return 1
 }
 
-function dimAverageRatio(dim, ratios) {
-  if (dim === 'compliance_fines') {
-    const vs = Object.values(ratios.compliance_fines)
-    return vs.length > 0 ? vs.reduce((s, v) => s + v, 0) / vs.length : 1
-  }
-  return 1
+/** Factor for a row with no channel split: the month's fine-weighted ratio
+ *  when a month is given and known, else the portfolio fine-weighted ratio. */
+function dimRatio(dim, ratios, month) {
+  if (dim !== 'compliance_fines') return 1
+  const byMonth = ratios.compliance_fines_by_month ?? {}
+  if (month !== undefined && byMonth[month] !== undefined) return byMonth[month]
+  return ratios.compliance_fines_portfolio ?? 1
 }
 
 /** Re-derive cost_by_retailer with parameter scaling applied. */
@@ -67,7 +108,7 @@ export function scaleCostByRetailer(rawRows, ratios) {
 export function scaleCostByMonth(rawRows, ratios) {
   return rawRows.map((r) => ({
     ...r,
-    cost: clampCost(r.cost * dimAverageRatio(r.dimension, ratios)),
+    cost: clampCost(r.cost * dimRatio(r.dimension, ratios, r.month)),
   }))
 }
 
@@ -76,13 +117,13 @@ export function scaleCostBySku(rawRows, ratios) {
   return rawRows.map((row) => {
     const newByDim = {}
     for (const [dim, value] of Object.entries(row.by_dimension)) {
-      newByDim[dim] = clampCost(value * dimAverageRatio(dim, ratios))
+      newByDim[dim] = clampCost(value * dimRatio(dim, ratios))
     }
     const newByMonth = (row.by_month || []).map((m) => {
       const out = { month: m.month }
       for (const [k, v] of Object.entries(m)) {
         if (k === 'month') continue
-        out[k] = clampCost(v * dimAverageRatio(k, ratios))
+        out[k] = clampCost(v * dimRatio(k, ratios))
       }
       return out
     })
@@ -102,7 +143,7 @@ export function scaleBufferScenarios(rawScenarios, ratios) {
   return rawScenarios.map((s) => {
     const newByDim = {}
     for (const [dim, v] of Object.entries(s.by_dimension)) {
-      const factor = dimAverageRatio(dim, ratios)
+      const factor = dimRatio(dim, ratios)
       const safeFactor = Number.isFinite(factor) && factor >= 0 ? factor : 0
       const original = clampCost(v.original * safeFactor)
       const simulated = clampCost(v.simulated * safeFactor)

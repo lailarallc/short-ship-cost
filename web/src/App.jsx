@@ -145,7 +145,7 @@ function AppShell({ data }) {
 
   const scaled = useMemo(() => {
     if (!params || !baselineParams) return null
-    const ratios = getRatios(params, baselineParams)
+    const ratios = getRatios(params, baselineParams, data.cost_by_retailer)
     const cost_by_retailer = scaleCostByRetailer(data.cost_by_retailer, ratios)
     const cost_by_month = scaleCostByMonth(data.cost_by_month, ratios)
     const cost_by_sku = scaleCostBySku(data.cost_by_sku, ratios)
