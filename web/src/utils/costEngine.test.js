@@ -143,4 +143,40 @@ describe('costEngine fine scaling', () => {
     // SKU month cells are rounded to cents upstream.
     expect(Math.abs(skuSum - chart)).toBeLessThan(5)
   })
+
+  test('fixture data still has the channels these tests lean on', () => {
+    const fines = (name) =>
+      sumFines(costByRetailer.filter((r) => r.retailer === name))
+    expect(fines('Costco')).toBeGreaterThan(0)
+    expect(fines('Kroger')).toBeGreaterThan(0)
+    expect(baseline.fine_kroger).toBeGreaterThan(0)
+    expect(costBySku[0].by_dimension.compliance_fines).toBeGreaterThan(0)
+    expect(
+      buffer.scenarios[0].by_dimension.compliance_fines.original,
+    ).toBeGreaterThan(0)
+  })
+
+  test('getRatios refuses to run without cost_by_retailer', () => {
+    expect(() => getRatios(baseline, baseline)).toThrow(TypeError)
+  })
+
+  test('months with no baseline fines fall back to the portfolio ratio', () => {
+    const base = { fine_walmart: 1, fine_costco: 1 }
+    const params = { fine_walmart: 0, fine_costco: 1 }
+    const rows = [
+      { retailer: 'Walmart', dimension: 'compliance_fines', month: '2024-01', cost: 30 },
+      { retailer: 'Costco', dimension: 'compliance_fines', month: '2024-01', cost: 10 },
+      { retailer: 'Walmart', dimension: 'compliance_fines', month: '2024-02', cost: 0 },
+    ]
+    const ratios = getRatios(params, base, rows)
+    expect(ratios.compliance_fines_portfolio).toBeCloseTo(0.25, 12)
+    expect(ratios.compliance_fines_by_month['2024-01']).toBeCloseTo(0.25, 12)
+    expect(ratios.compliance_fines_by_month['2024-02']).toBeCloseTo(0.25, 12)
+    const scaled = scaleCostByMonth(
+      [{ month: '2024-03', dimension: 'compliance_fines', cost: 100 }],
+      ratios,
+    )
+    // A month absent from cost_by_retailer uses the portfolio ratio too.
+    expect(scaled[0].cost).toBeCloseTo(25, 12)
+  })
 })

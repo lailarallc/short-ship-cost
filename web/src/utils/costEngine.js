@@ -51,7 +51,10 @@ function weightedRatio(costByChannel, ratioByChannel, fallback) {
  *  each SKU's by_month), across the whole window for the rest. An unweighted mean would let a channel with almost no
  *  fines move the headline as much as the largest one, and the headline would
  *  disagree with the retailer drilldown. */
-export function getRatios(params, baseline, costByRetailer = []) {
+export function getRatios(params, baseline, costByRetailer) {
+  if (!Array.isArray(costByRetailer)) {
+    throw new TypeError('getRatios needs cost_by_retailer to weight fine ratios')
+  }
   const fines = {}
   for (const key of Object.keys(baseline)) {
     if (!key.startsWith('fine_')) continue
