@@ -692,6 +692,6 @@ lazy chunk. Deployed to shortships.lailarallc.com.
 ### 2026-12-16 — Improvement pass
 - **Trigger:** scheduled review (/improve batch 2026-12-16, unattended)
 - **What was reviewed:** code (cost engine, pipeline imports), tests, CI workflows, dependencies, workflow files, git history (gitleaks), ce-code-review (5 reviewers)
-- **What was fixed:** fine scaling weighted by baseline fines in every view (month and SKU-month rows by month, SKU totals and buffer by portfolio); getRatios now requires cost_by_retailer; 10 new vitest tests; requirements.txt declares psycopg2-binary and python-dotenv; client-mode.yml error text points at the org secret and labels v0.2.2
+- **What was fixed:** fine scaling weighted by baseline fines in every view (month and SKU-month rows by month, SKU totals and buffer by portfolio); getRatios now requires cost_by_retailer; 9 new vitest tests; requirements.txt declares psycopg2-binary and python-dotenv; client-mode.yml error text points at the org secret and labels v0.2.2
 - **Deferred:** buffer per-channel fine split (needs pipeline rebuild); SKU by_retailer scaling; 5 pre-existing eslint errors; deploy.yml Node pin; action SHA pins; PLAN.md trim; stale remote branches
 - **Next review:** 2027-01-13 (commits in the last two weeks, so the active 2-4 week cadence)
