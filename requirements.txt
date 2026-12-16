@@ -1,7 +1,14 @@
-# All Python scripts in scripts/ use only the Python standard library.
-# No third-party packages required.
+# Python dependencies for scripts/ and client_mode.py. Tested with Python 3.11+.
 #
-# Modules used: sqlite3, json, sys, os, math, random, shutil, pathlib,
-# collections, dataclasses, datetime, typing.
+# scripts/rebuild_from_platform.py (the data pipeline) queries the Cinderhaven
+# Data Platform Postgres and needs psycopg2. python-dotenv is optional: when
+# present, the pipeline loads DATABASE_URL from .env (see .env.example);
+# without it, set DATABASE_URL in the environment.
 #
-# Tested with Python 3.11+.
+# client_mode.py also needs pandas and lailara_engagement, which is private and
+# installed separately (see .github/workflows/client-mode.yml).
+#
+# The other scripts (canonical drift gate, retailer labels, engagement guard,
+# prod_guard) use only the standard library.
+psycopg2-binary
+python-dotenv
