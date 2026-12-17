@@ -5,7 +5,12 @@ session. For session-by-session state, see HANDOFF.md.
 
 ---
 
-## Current state (2026-09-02)
+## Current state (2026-12-16)
+
+Improvement pass 2026-12-16 on branch `claude/improve-2026-12-16` (not
+merged): fine scaling fixed, see the arc below.
+
+### Earlier state (2026-09-02)
 
 Project is deployed and exec-ready at shortships.lailarallc.com.
 All figures verified against platform Postgres. Phase 3 fully
@@ -19,6 +24,48 @@ otif-blind-spot (3727fb3) and contract-to-cash (352b8cd) on 2026-09-02,
 and `ci.yml` was repointed from `master` to `main` on 2026-09-03
 (cc1b620) -- CI green on both triggers. `master` deleted the same day;
 `main` is now the only long-lived branch (see DECISIONS.md).
+
+---
+
+## Completed: Improvement pass 2026-12-16
+
+### Goal
+Improvement pass: make the parameter panel's compliance-fine scaling agree
+across every view, and correct two stale dependency/CI statements.
+
+### Why this arc, why now
+Scheduled /improve batch on 2026-12-16 (unattended; no owner interview).
+The 2026-09-23 audit found one critical item still open on main: the
+headline, monthly chart, SKU table and buffer simulation scaled fines by an
+unweighted mean of nine per-channel ratios while the retailer drilldown used
+each channel's own ratio, so the views disagreed once a fine rate moved.
+
+### Tasks
+- [x] Weight fine scaling by each channel's baseline fines (a62dd51)
+- [x] Scale SKU month cells by their own month's ratio (183dae8, review finding)
+- [x] Require cost_by_retailer in getRatios; test fallback paths (7b5b6b9)
+- [x] requirements.txt lists psycopg2 and python-dotenv (0f9adf3)
+- [x] client-mode.yml error points at the org-level secret; label v0.2.2 (bfe4587)
+
+### Out of scope
+- Buffer simulation applies changed fine rates by the baseline channel mix;
+  an exact split needs a per-channel fine column per scenario from the
+  pipeline (needs a DB rebuild; not run in an unattended batch).
+- SKU `by_retailer` is never scaled, so a retailer-filtered SKU list can
+  include SKUs whose only cost was that channel's zeroed fines (pre-existing).
+- `npx eslint src` reports 5 pre-existing errors (BufferSimulation setState in
+  effect; timeRange.jsx fast-refresh exports). CI does not run lint.
+- `deploy.yml` hardcodes Node 24 rather than reading `web/.nvmrc`; actions
+  pinned to tags, not SHAs; PLAN.md carries ~600 lines of completed arcs.
+- Stale remote branches (owner call; see HANDOFF Needs you).
+
+### Definition of done
+- Setting any single fine rate gives the same compliance-fines total in the
+  headline, monthly chart sum and retailer drilldown (to the cent rounding of
+  the monthly rows): `web/src/utils/costEngine.test.js`.
+- With a time filter on, SKU month fines sum to the monthly chart for the
+  window (same file).
+- Baseline output unchanged: vitest, demo golden and canonical drift all pass.
 
 ---
 
@@ -641,3 +688,10 @@ lazy chunk. Deployed to shortships.lailarallc.com.
 - **Verified OK:** vitest 23/23 and demo golden 4/4 pass, the canonical drift gate is clean, all five CI workflows were green on 2026-09-05, gitleaks config covers both DSN forms, and the pipeline has no string-built SQL. Manual security, code-quality and data-correctness passes replaced the automated reviews. `tests/test_client_mode.py` was skipped because it writes to the system temp dir.
 - **Action taken:** Audit only — no fixes this session
 - **Next review:** 2026-12-22
+
+### 2026-12-16 — Improvement pass
+- **Trigger:** scheduled review (/improve batch 2026-12-16, unattended)
+- **What was reviewed:** code (cost engine, pipeline imports), tests, CI workflows, dependencies, workflow files, git history (gitleaks), ce-code-review (5 reviewers)
+- **What was fixed:** fine scaling weighted by baseline fines in every view (month and SKU-month rows by month, SKU totals and buffer by portfolio); getRatios now requires cost_by_retailer; 9 new vitest tests; requirements.txt declares psycopg2-binary and python-dotenv; client-mode.yml error text points at the org secret and labels v0.2.2
+- **Deferred:** buffer per-channel fine split (needs pipeline rebuild); SKU by_retailer scaling; 5 pre-existing eslint errors; deploy.yml Node pin; action SHA pins; PLAN.md trim; stale remote branches
+- **Next review:** 2027-01-13 (commits in the last two weeks, so the active 2-4 week cadence)

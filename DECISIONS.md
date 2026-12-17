@@ -74,6 +74,27 @@ Each entry:
 
 ---
 
+### 2026-12-16 — Scale compliance fines by channel-weighted ratios in every view
+- **Decision:** Every view the parameter panel rescales uses per-channel fine ratios weighted by baseline fines, never an unweighted mean.
+- **Why:** The unweighted mean let a channel with almost no fines move the headline as much as the club channel, so the headline disagreed with the retailer drilldown (2026-09-23 audit, critical). The surfaces and their factor: `cost_by_retailer` rows, each channel's own ratio; `cost_by_month` rows, that month's fine-weighted ratio; `cost_by_sku[].by_month` cells, that month's fine-weighted ratio; `cost_by_sku[].by_dimension`, the whole-window fine-weighted ratio; buffer scenarios, the whole-window fine-weighted ratio; `cost_summary`, the sum of scaled month rows. Weights come from `cost_by_retailer`, the only file with a channel split.
+- **Scope:** `web/src/utils/costEngine.js` (getRatios, dimRatio, scaleCostByMonth, scaleCostBySku, scaleBufferScenarios, summaryFromMonthly) and `App.jsx`.
+- **Do not:** Add a rescaled view, or a scaling path inside an existing one, that uses a plain mean of the per-channel ratios; each of the six surfaces above takes the factor listed. Do not call getRatios without `cost_by_retailer` (it throws).
+
+### 2026-12-16 — Buffer scenarios apply changed fine rates by the baseline channel mix (known approximation)
+- **Decision:** Keep the whole-window weighted ratio for buffer `original` and `simulated` fines until the pipeline exports a per-channel fine split per scenario.
+- **Why:** A higher fill floor changes which channels still incur fines, so the exact answer needs data the JSON lacks. Producing it needs a pipeline rebuild against Postgres, which an unattended batch must not run. Recorded for the owner, not decided as permanent.
+- **Scope:** `scaleBufferScenarios`.
+
+### 2026-12-16 — requirements.txt declares what the code imports
+- **Decision:** List `psycopg2-binary` and `python-dotenv` (unpinned, like before) and say in comments which scripts need what.
+- **Why:** The file claimed stdlib-only while `rebuild_from_platform.py` imports psycopg2. Not a new dependency. client-mode CI installs this file, so that job now also installs both packages; it runs only `tests/test_client_mode.py`.
+- **Scope:** `requirements.txt`.
+
+### 2026-12-16 — Safe defaults taken for the owner (unattended batch)
+- **Decision:** Did not touch: stale remote branches, the 2026-05-18 localhost password in history (`scripts/extract_calibration.py`, 1c2ae78), the `MsShawnP/lailara-engagement` install URL in client-mode.yml, the deploy workflow. All are listed under Needs you in HANDOFF.md.
+- **Why:** Branch deletion, credential status and deploy behavior are owner calls; the batch rules forbid push, merge and deploy.
+- **Scope:** this pass.
+
 ## Data & Schema
 
 ### 2026-05-07 — Generate synthetic order data (original + edited) as a new data layer, not modify existing Cinderhaven tables

@@ -9,6 +9,47 @@ For things that didn't work, see FAILURES.md.
 
 ---
 
+## 2026-12-16 — /improve batch pass (unattended)
+
+**Branch:** `claude/improve-2026-12-16`, worktree
+`C:\Users\mssha\projects\published\short-ship-cost-improve-2026-12-16`.
+Local commits only; not pushed, merged or deployed. Merging deploys
+(web/** changed), so the merge needs Shawn's word.
+
+**Did:**
+1. Fixed the 2026-09-23 critical: compliance-fine scaling now uses
+   channel-weighted ratios in every view, so headline, monthly chart, SKU
+   table and retailer drilldown agree when a fine rate moves (a62dd51,
+   183dae8, 7b5b6b9). Baseline output unchanged.
+2. requirements.txt declares psycopg2-binary and python-dotenv (0f9adf3).
+3. client-mode.yml error points at the org-level secret; labels say v0.2.2 (bfe4587).
+4. ce-code-review (correctness, testing, maintainability, project-standards,
+   adversarial): 1 P2 and 3 P3 fixed, rest deferred (see PLAN arc).
+5. Tests: vitest 23 -> 32 pass; demo golden 4/4; drift gate clean.
+
+**Needs you:**
+1. Merge `claude/improve-2026-12-16`? It changes web/** so main deploys to
+   shortships.lailarallc.com. Recommendation: merge; baseline numbers are
+   unchanged and only the parameter panel's modified-state figures move.
+2. `scripts/extract_calibration.py` at 1c2ae78 (2026-05-18, removed since)
+   holds a localhost Postgres URL with a password that differs from the
+   rotated one in DECISIONS 2026-09-02. Confirm it is rotated or never
+   valid. Recommendation: rotate if unsure; do not rewrite history (same
+   reasoning as 2026-09-02).
+3. client-mode.yml installs from `github.com/MsShawnP/lailara-engagement`;
+   fleet repos now live under lailarallc. Works only if GitHub redirects the
+   transferred repo. Recommendation: repoint to lailarallc at engagement-template.
+4. 16 remote branches besides main: 5 fully merged, 11 carry commits not on
+   main (most look like squash-merged PRs; three May-era claude/* branches
+   are unclear). Also worktree `short-ship-cost-mobile-tables` on `fix/mobile-tables-stack`
+   (that fix is on main as fda366a). Recommendation: delete the 5 merged ones; review the May-era three.
+5. Buffer simulation scales changed fine rates by the baseline channel mix;
+   exact needs a pipeline rebuild with per-channel fines per scenario.
+
+**Next:** Shawn rules on Needs you 1. Next /improve 2027-01-13.
+
+---
+
 ## 2026-06-26 — Platform data restoration + canonical short-ship update
 
 **Started from:** Exec-readiness audit found OG card stale ($33.1M from old 8-dimension model). Investigating revealed commit 994438f had changed validation.json to $894K/99.3% fill. User halted all short-ship-cost work to investigate whether platform data was corrupted.
