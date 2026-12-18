@@ -983,3 +983,15 @@ to FAILURES.md; one decision added.
 - Platform: `int_loaded_contribution_by_sku.sql` treats `units_ordered` as cases (× case_pack_qty × cogs_per_unit) while the seed writes eaches. Unverified; read-only check is next.
 
 **Next:** the platform units-vs-cases check (read-only). Then q13's in-full claim. Then close gaps 1–2 and do short-ship stage 2 (regenerate outputs, re-baseline golden, ~20 downstream places).
+
+## 2026-12-17 23:05
+
+**What changed:** prod_guard re-vendored to the current fleet-ops master (sha256 d0e34af6431a), PR #25.
+
+**Why:** The old copy misread some connection forms, so a target pointing at a production tunnel could pass.
+
+**State:** The copy matches the master byte for byte; CI on main is green. No other file changed.
+
+**Next:** Nothing open from this change.
+
+---
