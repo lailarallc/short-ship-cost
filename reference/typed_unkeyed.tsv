@@ -3,9 +3,6 @@
 # falls: give a figure a key (or stop printing it) and delete its row. listed=yes: the read map names it, and
 # U19 owes its key; listed=no: U22 works it down. Generated from the 2026-11-15 manifest pass.
 file_line	printed	exact_value	meaning	source	kind	listed
-README.md:117	5 product lines	5	product-line count	reference/canonical_values.json universe.product_lines.all_time	prose-only	no
-README.md:117	6 retailers	6	retailer count	reference/canonical_values.json universe.retailers.all_time	prose-only	no
-README.md:117	3 distributors	3	distributor count	reference/canonical_values.json universe.distributors.all_time	prose-only	no
 README.md:124	69% fill rate	69	superseded original-engine fill rate (provenance history)	prose only	prose-only	no
 README.md:124	$33.1M	33100000	superseded original-engine short-ship cost (provenance history)	prose only	prose-only	no
 README.md:128	$6.6M	6600000	superseded first-rebuild short-ship cost (provenance history)	prose only	prose-only	no
