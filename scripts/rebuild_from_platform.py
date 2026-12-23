@@ -1,7 +1,8 @@
 """Rebuild short-ship cost analysis from the cinderhaven-data-platform
 causal fulfillment data.
 
-Queries the local Docker Postgres replica directly.  Computes 4
+Queries the Postgres that DATABASE_URL names: a local copy on native
+PostgreSQL 17, or a flyctl proxy to production.  Computes 4
 dimensions (forgone_revenue, compliance_fines, chargebacks, deductions),
 writes data/short_ship_cost.db, exports JSON for the React app, and
 prints the figure summary.
