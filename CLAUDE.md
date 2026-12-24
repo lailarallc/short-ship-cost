@@ -130,9 +130,10 @@ FAILURES.md as relevant.
 
 ## Voice and standards
 
-- Economist style for all written output: sober, declarative,
-  data-forward, plain English that tells the truth as presented
-  by the data
+- Voice v3: read lailara-blog-engine\docs\voice-guide.md and its
+  specimens before writing any copy a visitor can see. A working
+  consultant showing a peer her work and inviting them to check it.
+  Clear, direct, warm. Never sarcastic, never stuffy.
 - Economist-style graphics: clean, clear labels, no decorative
   nonsense, charts that respect the reader's intelligence
 - No marketing voice or consultant filler ("leverage," "synergy,"
