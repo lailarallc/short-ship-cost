@@ -147,7 +147,7 @@ export default function BufferSimulation({ bufferScenarios, contributionMargin }
   const scenarios = bufferScenarios.scenarios
   const CM = contributionMargin ?? 0.52
   const [pinned, setPinned] = useState(null)
-  const primaryTeal = useCSSColor('--color-hongkong-15', '#0a5c4b')
+  const primaryTeal = useCSSColor('--color-hongkong-15', '#134838')
   const accentRed = useCSSColor('--color-red', '#cc100a')
 
   const scenariosFiltered = useMemo(

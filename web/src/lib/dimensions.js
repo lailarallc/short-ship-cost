@@ -23,8 +23,8 @@ export const DIMENSION_LABEL_SHORT = {
 // Hong Kong (teal) sequential ramp — Lailara DS v2.
 // 4-series stops: 15, 35, 55, 85. Darkest = largest dimension.
 export const DIMENSION_COLOR = {
-  forgone_revenue: '#0a5c4b',
-  compliance_fines: '#158f75',
-  chargebacks: '#35b595',
-  deductions: '#b5e4d8',
+  forgone_revenue: '#134838',
+  compliance_fines: '#00775a',
+  chargebacks: '#609d87',
+  deductions: '#c1d9cf',
 }

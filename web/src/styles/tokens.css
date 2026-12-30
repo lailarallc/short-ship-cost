@@ -18,10 +18,10 @@
   --color-red: #cc100a;
 
   /* Hong Kong teal */
-  --color-hongkong-15: #0a5c4b;
+  --color-hongkong-15: #134838;
 
   /* Semantic */
-  --color-success: #158f75;
+  --color-success: #00775a;
 
   /* Dark card (PinnedCallout) */
   --color-dark-card-bg: #1a1a1a;       /* London-10 */
@@ -29,7 +29,7 @@
   --color-dark-card-muted: #9a9a9a;    /* ~London-55; hints, pct on dark */
 
   /* Typography */
-  --font-serif: 'Playfair Display', Georgia, 'Times New Roman', serif;
+  --font-serif: 'Source Serif 4', Georgia, 'Times New Roman', serif;
   --font-sans: 'Source Sans 3', 'Source Sans Pro', 'Helvetica Neue', Helvetica,
     Arial, sans-serif;
 
