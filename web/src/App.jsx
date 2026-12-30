@@ -298,7 +298,7 @@ function AppShell({ data }) {
         </span>
         <span>
           Built by{' '}
-          <a href="https://lailarallc.com" className="footer-link" target="_blank" rel="noopener">Lailara LLC</a>: data hygiene and process hygiene.
+          <a href="https://lailarallc.com" className="footer-link" target="_blank" rel="noopener">Lailara LLC</a>: data operations, data and process hygiene, and business intelligence. <a href="https://lailarallc.com/contact" className="footer-link" target="_blank" rel="noopener">Write to me</a>. <a href="https://lailarallc.com/work" className="footer-link" target="_blank" rel="noopener">See more examples</a>.
         </span>
       </footer>
       <ParameterPanel
