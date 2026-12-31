@@ -1,7 +1,8 @@
 name: golden
 
-# Enforces the demo golden test, which locks the committed demo/deployed
-# engine output. Base deps only (no lailara_engagement).
+# Locks the committed demo data and checks the calculations on made-up orders.
+# Uses the database driver but no database, and no lailara_engagement. A test
+# that skips fails the job.
 
 on:
   push:
@@ -22,6 +23,9 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install deps
-        run: pip install pytest
-      - name: Demo golden
-        run: python -m pytest tests/test_demo_golden.py -q
+        run: pip install pytest psycopg2-binary
+      - name: Demo data and calculations
+        shell: bash
+        run: |
+          python -m pytest tests/test_demo_golden.py tests/test_walmart_fine.py tests/test_engine_parity.py -q -rs | tee result.txt
+          if grep -qE "[0-9]+ skipped" result.txt; then echo "::error::a test was skipped"; exit 1; fi

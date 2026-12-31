@@ -26,4 +26,12 @@ for f in engagement.yml engagement.yaml; do
     exit 2
   fi
 done
-exit 0
+
+# Second check: web/public/ may hold only the locked demo data. Fails closed.
+for py in python3 python py; do
+  if command -v "$py" >/dev/null 2>&1 && "$py" -c "" >/dev/null 2>&1; then
+    exec "$py" scripts/check_published_data.py
+  fi
+done
+echo "PUBLISH CHECK: no Python found, so the published data can't be checked." >&2
+exit 2

@@ -29,6 +29,10 @@ jobs:
         working-directory: ${{ github.workspace }}
         run: python3 scripts/engagement_guard.py
 
+      - name: Published data check
+        working-directory: ${{ github.workspace }}
+        run: python3 scripts/check_published_data.py
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:

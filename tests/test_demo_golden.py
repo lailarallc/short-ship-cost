@@ -10,28 +10,32 @@ approval.
 """
 from __future__ import annotations
 
-import hashlib
 import json
+import shutil
+import sys
 from pathlib import Path
 
 import pytest
 
-DATA = Path(__file__).resolve().parent.parent / "web" / "public" / "data"
+ROOT = Path(__file__).resolve().parent.parent
+DATA = ROOT / "web" / "public" / "data"
+sys.path.insert(0, str(ROOT / "scripts"))
+import check_published_data as published  # noqa: E402
 
-GOLDEN = {
-    "cost_summary": "13b877fd90b125b698e9bb7fc5dcb58c31a3099997d0476affcd98ba63b17f03",
-    "cost_by_retailer": "8371f7a3b471c9b3dcfcdbaf407d49e77d744087ccafd7b04919ec5c11a9ed7a",
-    "meta": "ba2960af1378a967dcc19d2ded40d192c50ad47b7fa4162c28cc7dd9be1ec411",
-}
+NAMES = ("buffer_scenarios", "cost_by_month", "cost_by_retailer", "cost_by_sku",
+         "cost_summary", "meta", "orders_by_month", "validation")
 
 
-@pytest.mark.parametrize("name", sorted(GOLDEN))
+def test_all_eight_files_are_locked():
+    assert sorted(published.LOCKED) == [f"{n}.json" for n in NAMES]
+
+
+@pytest.mark.parametrize("name", NAMES)
 def test_demo_json_content_unchanged(name):
-    data = json.loads((DATA / f"{name}.json").read_text(encoding="utf-8"))
-    blob = json.dumps(data, sort_keys=True, separators=(",", ":")).encode()
-    digest = hashlib.sha256(blob).hexdigest()
-    assert digest == GOLDEN[name], (
-        f"{name}.json content changed (sha256 {digest} != golden {GOLDEN[name]}). "
+    digest = published.digest(DATA / f"{name}.json")
+    golden = published.LOCKED[f"{name}.json"]
+    assert digest == golden, (
+        f"{name}.json content changed (sha256 {digest} != golden {golden}). "
         "A demo golden moved — STOP and report before re-baselining."
     )
 
@@ -40,3 +44,37 @@ def test_forgone_revenue_headline_is_pinned():
     summary = json.loads((DATA / "cost_summary.json").read_text(encoding="utf-8"))
     by_dim = {row["dimension"]: row for row in summary}
     assert by_dim["forgone_revenue"]["total_cost"] == 523326.17
+
+
+@pytest.fixture
+def public(tmp_path):
+    copy = tmp_path / "public"
+    shutil.copytree(DATA.parent, copy)
+    return copy
+
+
+def test_publish_check_passes_on_the_committed_files():
+    assert published.problems() == []
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_publish_check_names_a_file_with_one_digit_changed(public, name):
+    path = public / "data" / f"{name}.json"
+    text = path.read_text(encoding="utf-8")
+    at = max(i for i, c in enumerate(text) if c.isdigit())
+    path.write_text(text[:at] + str((int(text[at]) + 1) % 10) + text[at + 1:], encoding="utf-8")
+    assert published.problems(public) == [f"data/{name}.json: changed"]
+
+
+@pytest.mark.parametrize("where", ["data/clients.json", "data/acme/summary.html", "short-ship-by-retailer.csv"])
+def test_publish_check_refuses_a_file_that_is_not_the_demo(public, where):
+    path = public / where
+    path.parent.mkdir(exist_ok=True)
+    path.write_text("{}", encoding="utf-8")
+    found = published.problems(public)
+    assert len(found) == 1 and found[0].startswith(where)
+
+
+def test_publish_check_notices_a_missing_file(public):
+    (public / "data" / "meta.json").unlink()
+    assert published.problems(public) == ["data/meta.json: missing"]

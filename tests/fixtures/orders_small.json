@@ -1,0 +1,58 @@
+{
+  "products": [
+    {"sku": "TST-001", "product_name": "Test item 1", "product_line": "Oils", "case_pack_qty": 6, "cogs_per_unit": 1.52},
+    {"sku": "TST-002", "product_name": "Test item 2", "product_line": "Dry goods", "case_pack_qty": 24, "cogs_per_unit": 1.69},
+    {"sku": "TST-003", "product_name": "Test item 3", "product_line": "Sauces", "case_pack_qty": 12, "cogs_per_unit": 1.86},
+    {"sku": "TST-004", "product_name": "Test item 4", "product_line": "Oils", "case_pack_qty": 6, "cogs_per_unit": 2.03},
+    {"sku": "TST-005", "product_name": "Test item 5", "product_line": "Dry goods", "case_pack_qty": 24, "cogs_per_unit": 2.2},
+    {"sku": "TST-006", "product_name": "Test item 6", "product_line": "Sauces", "case_pack_qty": 12, "cogs_per_unit": 2.37},
+    {"sku": "TST-007", "product_name": "Test item 7", "product_line": "Oils", "case_pack_qty": 6, "cogs_per_unit": 2.54},
+    {"sku": "TST-008", "product_name": "Test item 8", "product_line": "Dry goods", "case_pack_qty": 24, "cogs_per_unit": 2.71},
+    {"sku": "TST-009", "product_name": "Test item 9", "product_line": "Sauces", "case_pack_qty": 12, "cogs_per_unit": 2.88},
+    {"sku": "TST-010", "product_name": "Test item 10", "product_line": "Oils", "case_pack_qty": 6, "cogs_per_unit": 3.05},
+    {"sku": "TST-011", "product_name": "Test item 11", "product_line": "Dry goods", "case_pack_qty": 24, "cogs_per_unit": 3.22},
+    {"sku": "TST-012", "product_name": "Test item 12", "product_line": "Sauces", "case_pack_qty": 12, "cogs_per_unit": 3.39},
+    {"sku": "TST-013", "product_name": "Test item 13", "product_line": "Oils", "case_pack_qty": 6, "cogs_per_unit": 3.56},
+    {"sku": "TST-014", "product_name": "Test item 14", "product_line": "Dry goods", "case_pack_qty": 24, "cogs_per_unit": 3.73},
+    {"sku": "TST-015", "product_name": "Test item 15", "product_line": "Sauces", "case_pack_qty": 12, "cogs_per_unit": 3.9},
+    {"sku": "TST-016", "product_name": "Test item 16", "product_line": "Oils", "case_pack_qty": 6, "cogs_per_unit": 4.07},
+    {"sku": "TST-017", "product_name": "Test item 17", "product_line": "Dry goods", "case_pack_qty": 24, "cogs_per_unit": 4.24},
+    {"sku": "TST-018", "product_name": "Test item 18", "product_line": "Sauces", "case_pack_qty": 12, "cogs_per_unit": 4.41},
+    {"sku": "TST-019", "product_name": "Test item 19", "product_line": "Oils", "case_pack_qty": 6, "cogs_per_unit": 4.58},
+    {"sku": "TST-020", "product_name": "Test item 20", "product_line": "Dry goods", "case_pack_qty": 24, "cogs_per_unit": 4.75},
+    {"sku": "TST-021", "product_name": "Test item 21", "product_line": "Sauces", "case_pack_qty": 12, "cogs_per_unit": 4.92},
+    {"sku": "TST-022", "product_name": "Test item 22", "product_line": "Oils", "case_pack_qty": 6, "cogs_per_unit": 5.09},
+    {"sku": "TST-023", "product_name": "Test item 23", "product_line": "Dry goods", "case_pack_qty": 24, "cogs_per_unit": 5.26},
+    {"sku": "TST-024", "product_name": "Test item 24", "product_line": "Sauces", "case_pack_qty": 12, "cogs_per_unit": 5.43}
+  ],
+  "orders": [
+    ["RET-WALMART", "RO-1", "2025-01-06", [["TST-001", 100, 99, 3.16], ["TST-002", 96, 86, 3.47], ["TST-004", 48, 48, 4.09]]],
+    ["RET-WALMART", "RO-2", "2025-02-10", [["TST-003", 20, 5, 3.78], ["TST-005", 240, 201, 4.4]]],
+    ["RET-COSTCO", "RO-3", "2025-01-15", [["TST-006", 480, 455, 4.71], ["TST-007", 240, 230, 5.02]]],
+    ["RET-COSTCO", "RO-4", "2025-03-03", [["TST-006", 480, 480, 4.71]]],
+    ["RET-WHOLEFOODS", "RO-5", "2025-01-20", [["TST-008", 100, 95, 5.33]]],
+    ["RET-WHOLEFOODS", "RO-6", "2025-02-21", [["TST-009", 120, 96, 5.64], ["TST-010", 60, 60, 5.95]]],
+    ["RET-SPROUTS", "RO-7", "2025-02-02", [["TST-011", 72, 60, 6.26], ["TST-012", 48, 40, 6.57]]],
+    ["RET-KROGER", "RO-8", "2025-03-12", [["TST-013", 144, 120, 6.88], ["TST-014", 36, 30, 7.19]]],
+    ["RET-REGIONAL", "RO-9", "2025-03-28", [["TST-015", 24, 12, 7.5]]],
+    ["DIST-UNFI", "DO-1", "2025-01-09", [["TST-016", 360, 300, 7.81], ["TST-017", 120, 120, 8.12]]],
+    ["DIST-UNFI", "DO-2", "2025-02-14", [["TST-018", 100, 96, 8.43]]],
+    ["DIST-KEHE", "DO-3", "2025-02-18", [["TST-019", 144, 132, 8.74], ["TST-020", 96, 72, 9.05], ["TST-021", 24, 24, 9.36]]],
+    ["DIST-DPI", "DO-4", "2025-03-19", [["TST-022", 48, 36, 9.67], ["TST-023", 36, 36, 9.98], ["TST-024", 12, 10, 10.29]]]
+  ],
+  "chargebacks": [
+    ["RET-WALMART", "2025-01-01", "short_ship", "TST-002", 61.37],
+    ["RET-KROGER", "2025-03-01", "short_ship", "TST-013", 88.02],
+    ["RET-WALMART", "2025-02-01", "late_delivery", "TST-005", 400.0],
+    ["DIST-UNFI", "2025-01-01", "short_ship", "TST-016", 47.5],
+    ["DIST-KEHE", "2025-02-01", "late_delivery", "TST-019", 75.0]
+  ],
+  "deductions": [
+    ["RET-WALMART", "RO-1", "2025-02-03", "short_ship", 40.01],
+    ["RET-SPROUTS", "RO-7", "2025-02-27", "short_ship", 33.33],
+    ["RET-COSTCO", null, "2025-03-30", "short_ship", 25.0],
+    ["RET-KROGER", "RO-8", "2025-04-10", "late_delivery", 90.0],
+    ["DIST-DPI", "DO-4", "2025-04-02", "short_ship", 20.07],
+    ["DIST-KEHE", "DO-3", "2025-03-11", "promo_billback", 150.0]
+  ]
+}
