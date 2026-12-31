@@ -1,0 +1,963 @@
+{
+ "buffer_scenarios.json": {
+  "scenarios": [
+   {
+    "target_fill_rate": 0.95,
+    "achieved_fill_rate": 0.95,
+    "total_cost": 1131.17,
+    "total_recovery": 1494.52,
+    "recovery_pct": 0.5692,
+    "by_dimension": {
+     "forgone_revenue": {
+      "original": 1983.08,
+      "simulated": 719.4,
+      "recovery": 1263.68,
+      "recovery_pct": 0.6372
+     },
+     "compliance_fines": {
+      "original": 327.31,
+      "simulated": 257.6,
+      "recovery": 69.72,
+      "recovery_pct": 0.213
+     },
+     "chargebacks": {
+      "original": 196.89,
+      "simulated": 96.28,
+      "recovery": 100.61,
+      "recovery_pct": 0.511
+     },
+     "deductions": {
+      "original": 118.41,
+      "simulated": 57.9,
+      "recovery": 60.51,
+      "recovery_pct": 0.511
+     }
+    }
+   },
+   {
+    "target_fill_rate": 0.97,
+    "achieved_fill_rate": 0.97,
+    "total_cost": 782.16,
+    "total_recovery": 1843.53,
+    "recovery_pct": 0.7021,
+    "by_dimension": {
+     "forgone_revenue": {
+      "original": 1983.08,
+      "simulated": 432.06,
+      "recovery": 1551.02,
+      "recovery_pct": 0.7821
+     },
+     "compliance_fines": {
+      "original": 327.31,
+      "simulated": 257.6,
+      "recovery": 69.72,
+      "recovery_pct": 0.213
+     },
+     "chargebacks": {
+      "original": 196.89,
+      "simulated": 57.77,
+      "recovery": 139.12,
+      "recovery_pct": 0.7066
+     },
+     "deductions": {
+      "original": 118.41,
+      "simulated": 34.74,
+      "recovery": 83.67,
+      "recovery_pct": 0.7066
+     }
+    }
+   },
+   {
+    "target_fill_rate": 0.98,
+    "achieved_fill_rate": 0.98,
+    "total_cost": 610.33,
+    "total_recovery": 2015.37,
+    "recovery_pct": 0.7676,
+    "by_dimension": {
+     "forgone_revenue": {
+      "original": 1983.08,
+      "simulated": 292.42,
+      "recovery": 1690.66,
+      "recovery_pct": 0.8525
+     },
+     "compliance_fines": {
+      "original": 327.31,
+      "simulated": 256.24,
+      "recovery": 71.08,
+      "recovery_pct": 0.2172
+     },
+     "chargebacks": {
+      "original": 196.89,
+      "simulated": 38.51,
+      "recovery": 158.38,
+      "recovery_pct": 0.8044
+     },
+     "deductions": {
+      "original": 118.41,
+      "simulated": 23.16,
+      "recovery": 95.25,
+      "recovery_pct": 0.8044
+     }
+    }
+   },
+   {
+    "target_fill_rate": 0.99,
+    "achieved_fill_rate": 0.99,
+    "total_cost": 417.66,
+    "total_recovery": 2208.03,
+    "recovery_pct": 0.8409,
+    "by_dimension": {
+     "forgone_revenue": {
+      "original": 1983.08,
+      "simulated": 130.59,
+      "recovery": 1852.49,
+      "recovery_pct": 0.9341
+     },
+     "compliance_fines": {
+      "original": 327.31,
+      "simulated": 256.24,
+      "recovery": 71.08,
+      "recovery_pct": 0.2172
+     },
+     "chargebacks": {
+      "original": 196.89,
+      "simulated": 19.26,
+      "recovery": 177.63,
+      "recovery_pct": 0.9022
+     },
+     "deductions": {
+      "original": 118.41,
+      "simulated": 11.58,
+      "recovery": 106.83,
+      "recovery_pct": 0.9022
+     }
+    }
+   }
+  ]
+ },
+ "cost_by_month.json": [
+  {
+   "month": "2025-01",
+   "dimension": "chargebacks",
+   "cost": 108.87
+  },
+  {
+   "month": "2025-01",
+   "dimension": "compliance_fines",
+   "cost": 267.13
+  },
+  {
+   "month": "2025-01",
+   "dimension": "forgone_revenue",
+   "cost": 701.06
+  },
+  {
+   "month": "2025-02",
+   "dimension": "compliance_fines",
+   "cost": 47.79
+  },
+  {
+   "month": "2025-02",
+   "dimension": "deductions",
+   "cost": 73.34
+  },
+  {
+   "month": "2025-02",
+   "dimension": "forgone_revenue",
+   "cost": 847.14
+  },
+  {
+   "month": "2025-03",
+   "dimension": "chargebacks",
+   "cost": 88.02
+  },
+  {
+   "month": "2025-03",
+   "dimension": "compliance_fines",
+   "cost": 12.39
+  },
+  {
+   "month": "2025-03",
+   "dimension": "deductions",
+   "cost": 25.0
+  },
+  {
+   "month": "2025-03",
+   "dimension": "forgone_revenue",
+   "cost": 434.88
+  },
+  {
+   "month": "2025-04",
+   "dimension": "deductions",
+   "cost": 20.07
+  }
+ ],
+ "cost_by_retailer.json": [
+  {
+   "retailer": "Costco",
+   "dimension": "compliance_fines",
+   "month": "2025-01",
+   "cost": 250.0
+  },
+  {
+   "retailer": "Costco",
+   "dimension": "deductions",
+   "month": "2025-03",
+   "cost": 25.0
+  },
+  {
+   "retailer": "Costco",
+   "dimension": "forgone_revenue",
+   "month": "2025-01",
+   "cost": 167.95
+  },
+  {
+   "retailer": "DPI Northwest",
+   "dimension": "compliance_fines",
+   "month": "2025-03",
+   "cost": 4.99
+  },
+  {
+   "retailer": "DPI Northwest",
+   "dimension": "deductions",
+   "month": "2025-04",
+   "cost": 20.07
+  },
+  {
+   "retailer": "DPI Northwest",
+   "dimension": "forgone_revenue",
+   "month": "2025-03",
+   "cost": 136.62
+  },
+  {
+   "retailer": "KeHE",
+   "dimension": "compliance_fines",
+   "month": "2025-02",
+   "cost": 24.67
+  },
+  {
+   "retailer": "KeHE",
+   "dimension": "forgone_revenue",
+   "month": "2025-02",
+   "cost": 322.08
+  },
+  {
+   "retailer": "Kroger",
+   "dimension": "chargebacks",
+   "month": "2025-03",
+   "cost": 88.02
+  },
+  {
+   "retailer": "Kroger",
+   "dimension": "compliance_fines",
+   "month": "2025-03",
+   "cost": 6.47
+  },
+  {
+   "retailer": "Kroger",
+   "dimension": "forgone_revenue",
+   "month": "2025-03",
+   "cost": 208.26
+  },
+  {
+   "retailer": "Regional",
+   "dimension": "compliance_fines",
+   "month": "2025-03",
+   "cost": 0.94
+  },
+  {
+   "retailer": "Regional",
+   "dimension": "forgone_revenue",
+   "month": "2025-03",
+   "cost": 90.0
+  },
+  {
+   "retailer": "Sprouts",
+   "dimension": "compliance_fines",
+   "month": "2025-02",
+   "cost": 3.95
+  },
+  {
+   "retailer": "Sprouts",
+   "dimension": "deductions",
+   "month": "2025-02",
+   "cost": 33.33
+  },
+  {
+   "retailer": "Sprouts",
+   "dimension": "forgone_revenue",
+   "month": "2025-02",
+   "cost": 127.68
+  },
+  {
+   "retailer": "UNFI",
+   "dimension": "chargebacks",
+   "month": "2025-01",
+   "cost": 47.5
+  },
+  {
+   "retailer": "UNFI",
+   "dimension": "compliance_fines",
+   "month": "2025-01",
+   "cost": 14.06
+  },
+  {
+   "retailer": "UNFI",
+   "dimension": "forgone_revenue",
+   "month": "2025-01",
+   "cost": 468.6
+  },
+  {
+   "retailer": "UNFI",
+   "dimension": "forgone_revenue",
+   "month": "2025-02",
+   "cost": 33.72
+  },
+  {
+   "retailer": "Walmart",
+   "dimension": "chargebacks",
+   "month": "2025-01",
+   "cost": 61.37
+  },
+  {
+   "retailer": "Walmart",
+   "dimension": "compliance_fines",
+   "month": "2025-01",
+   "cost": 3.07
+  },
+  {
+   "retailer": "Walmart",
+   "dimension": "compliance_fines",
+   "month": "2025-02",
+   "cost": 8.6
+  },
+  {
+   "retailer": "Walmart",
+   "dimension": "deductions",
+   "month": "2025-02",
+   "cost": 40.01
+  },
+  {
+   "retailer": "Walmart",
+   "dimension": "forgone_revenue",
+   "month": "2025-01",
+   "cost": 37.86
+  },
+  {
+   "retailer": "Walmart",
+   "dimension": "forgone_revenue",
+   "month": "2025-02",
+   "cost": 228.3
+  },
+  {
+   "retailer": "Whole Foods",
+   "dimension": "compliance_fines",
+   "month": "2025-02",
+   "cost": 10.57
+  },
+  {
+   "retailer": "Whole Foods",
+   "dimension": "forgone_revenue",
+   "month": "2025-01",
+   "cost": 26.65
+  },
+  {
+   "retailer": "Whole Foods",
+   "dimension": "forgone_revenue",
+   "month": "2025-02",
+   "cost": 135.36
+  }
+ ],
+ "cost_by_sku.json": [
+  {
+   "sku": "TST-016",
+   "product_name": "Test item 16",
+   "product_line": "Oils",
+   "total_cost": 530.16,
+   "by_dimension": {
+    "chargebacks": 47.5,
+    "compliance_fines": 14.06,
+    "forgone_revenue": 468.6
+   },
+   "by_retailer": {
+    "UNFI": 530.16
+   },
+   "by_month": [
+    {
+     "month": "2025-01",
+     "chargebacks": 47.5,
+     "compliance_fines": 14.06,
+     "forgone_revenue": 468.6
+    }
+   ]
+  },
+  {
+   "sku": "TST-006",
+   "product_name": "Test item 6",
+   "product_line": "Sauces",
+   "total_cost": 367.75,
+   "by_dimension": {
+    "compliance_fines": 250.0,
+    "forgone_revenue": 117.75
+   },
+   "by_retailer": {
+    "Costco": 367.75
+   },
+   "by_month": [
+    {
+     "month": "2025-01",
+     "compliance_fines": 250.0,
+     "forgone_revenue": 117.75
+    }
+   ]
+  },
+  {
+   "sku": "TST-013",
+   "product_name": "Test item 13",
+   "product_line": "Oils",
+   "total_cost": 258.27,
+   "by_dimension": {
+    "chargebacks": 88.02,
+    "compliance_fines": 5.13,
+    "forgone_revenue": 165.12
+   },
+   "by_retailer": {
+    "Kroger": 258.27
+   },
+   "by_month": [
+    {
+     "month": "2025-03",
+     "chargebacks": 88.02,
+     "compliance_fines": 5.13,
+     "forgone_revenue": 165.12
+    }
+   ]
+  },
+  {
+   "sku": "TST-020",
+   "product_name": "Test item 20",
+   "product_line": "Dry goods",
+   "total_cost": 226.31,
+   "by_dimension": {
+    "compliance_fines": 9.11,
+    "forgone_revenue": 217.2
+   },
+   "by_retailer": {
+    "KeHE": 226.31
+   },
+   "by_month": [
+    {
+     "month": "2025-02",
+     "compliance_fines": 9.11,
+     "forgone_revenue": 217.2
+    }
+   ]
+  },
+  {
+   "sku": "TST-005",
+   "product_name": "Test item 5",
+   "product_line": "Dry goods",
+   "total_cost": 177.94,
+   "by_dimension": {
+    "compliance_fines": 6.34,
+    "forgone_revenue": 171.6
+   },
+   "by_retailer": {
+    "Walmart": 177.94
+   },
+   "by_month": [
+    {
+     "month": "2025-02",
+     "compliance_fines": 6.34,
+     "forgone_revenue": 171.6
+    }
+   ]
+  },
+  {
+   "sku": "TST-009",
+   "product_name": "Test item 9",
+   "product_line": "Sauces",
+   "total_cost": 142.28,
+   "by_dimension": {
+    "compliance_fines": 6.92,
+    "forgone_revenue": 135.36
+   },
+   "by_retailer": {
+    "Whole Foods": 142.28
+   },
+   "by_month": [
+    {
+     "month": "2025-02",
+     "compliance_fines": 6.92,
+     "forgone_revenue": 135.36
+    }
+   ]
+  },
+  {
+   "sku": "TST-022",
+   "product_name": "Test item 22",
+   "product_line": "Oils",
+   "total_cost": 128.32,
+   "by_dimension": {
+    "compliance_fines": 2.45,
+    "deductions": 9.84,
+    "forgone_revenue": 116.04
+   },
+   "by_retailer": {
+    "DPI Northwest": 128.32
+   },
+   "by_month": [
+    {
+     "month": "2025-03",
+     "compliance_fines": 2.45,
+     "forgone_revenue": 116.04
+    },
+    {
+     "month": "2025-04",
+     "deductions": 9.84
+    }
+   ]
+  },
+  {
+   "sku": "TST-019",
+   "product_name": "Test item 19",
+   "product_line": "Oils",
+   "total_cost": 118.08,
+   "by_dimension": {
+    "compliance_fines": 13.2,
+    "forgone_revenue": 104.88
+   },
+   "by_retailer": {
+    "KeHE": 118.08
+   },
+   "by_month": [
+    {
+     "month": "2025-02",
+     "compliance_fines": 13.2,
+     "forgone_revenue": 104.88
+    }
+   ]
+  },
+  {
+   "sku": "TST-002",
+   "product_name": "Test item 2",
+   "product_line": "Dry goods",
+   "total_cost": 114.33,
+   "by_dimension": {
+    "chargebacks": 61.37,
+    "compliance_fines": 2.5,
+    "deductions": 15.76,
+    "forgone_revenue": 34.7
+   },
+   "by_retailer": {
+    "Walmart": 114.33
+   },
+   "by_month": [
+    {
+     "month": "2025-01",
+     "chargebacks": 61.37,
+     "compliance_fines": 2.5,
+     "forgone_revenue": 34.7
+    },
+    {
+     "month": "2025-02",
+     "deductions": 15.76
+    }
+   ]
+  },
+  {
+   "sku": "TST-011",
+   "product_name": "Test item 11",
+   "product_line": "Dry goods",
+   "total_cost": 97.05,
+   "by_dimension": {
+    "compliance_fines": 2.32,
+    "deductions": 19.61,
+    "forgone_revenue": 75.12
+   },
+   "by_retailer": {
+    "Sprouts": 97.05
+   },
+   "by_month": [
+    {
+     "month": "2025-02",
+     "compliance_fines": 2.32,
+     "deductions": 19.61,
+     "forgone_revenue": 75.12
+    }
+   ]
+  },
+  {
+   "sku": "TST-015",
+   "product_name": "Test item 15",
+   "product_line": "Sauces",
+   "total_cost": 90.94,
+   "by_dimension": {
+    "compliance_fines": 0.94,
+    "forgone_revenue": 90.0
+   },
+   "by_retailer": {
+    "Regional": 90.94
+   },
+   "by_month": [
+    {
+     "month": "2025-03",
+     "compliance_fines": 0.94,
+     "forgone_revenue": 90.0
+    }
+   ]
+  },
+  {
+   "sku": "TST-012",
+   "product_name": "Test item 12",
+   "product_line": "Sauces",
+   "total_cost": 67.9,
+   "by_dimension": {
+    "compliance_fines": 1.62,
+    "deductions": 13.72,
+    "forgone_revenue": 52.56
+   },
+   "by_retailer": {
+    "Sprouts": 67.9
+   },
+   "by_month": [
+    {
+     "month": "2025-02",
+     "compliance_fines": 1.62,
+     "deductions": 13.72,
+     "forgone_revenue": 52.56
+    }
+   ]
+  },
+  {
+   "sku": "TST-003",
+   "product_name": "Test item 3",
+   "product_line": "Sauces",
+   "total_cost": 58.97,
+   "by_dimension": {
+    "compliance_fines": 2.27,
+    "forgone_revenue": 56.7
+   },
+   "by_retailer": {
+    "Walmart": 58.97
+   },
+   "by_month": [
+    {
+     "month": "2025-02",
+     "compliance_fines": 2.27,
+     "forgone_revenue": 56.7
+    }
+   ]
+  },
+  {
+   "sku": "TST-007",
+   "product_name": "Test item 7",
+   "product_line": "Oils",
+   "total_cost": 50.2,
+   "by_dimension": {
+    "forgone_revenue": 50.2
+   },
+   "by_retailer": {
+    "Costco": 50.2
+   },
+   "by_month": [
+    {
+     "month": "2025-01",
+     "forgone_revenue": 50.2
+    }
+   ]
+  },
+  {
+   "sku": "TST-014",
+   "product_name": "Test item 14",
+   "product_line": "Dry goods",
+   "total_cost": 44.48,
+   "by_dimension": {
+    "compliance_fines": 1.34,
+    "forgone_revenue": 43.14
+   },
+   "by_retailer": {
+    "Kroger": 44.48
+   },
+   "by_month": [
+    {
+     "month": "2025-03",
+     "compliance_fines": 1.34,
+     "forgone_revenue": 43.14
+    }
+   ]
+  },
+  {
+   "sku": "TST-018",
+   "product_name": "Test item 18",
+   "product_line": "Sauces",
+   "total_cost": 33.72,
+   "by_dimension": {
+    "forgone_revenue": 33.72
+   },
+   "by_retailer": {
+    "UNFI": 33.72
+   },
+   "by_month": [
+    {
+     "month": "2025-02",
+     "forgone_revenue": 33.72
+    }
+   ]
+  },
+  {
+   "sku": "TST-008",
+   "product_name": "Test item 8",
+   "product_line": "Dry goods",
+   "total_cost": 26.65,
+   "by_dimension": {
+    "forgone_revenue": 26.65
+   },
+   "by_retailer": {
+    "Whole Foods": 26.65
+   },
+   "by_month": [
+    {
+     "month": "2025-01",
+     "forgone_revenue": 26.65
+    }
+   ]
+  },
+  {
+   "sku": "UNATTRIBUTED",
+   "product_name": "UNATTRIBUTED",
+   "product_line": "Unknown",
+   "total_cost": 25.0,
+   "by_dimension": {
+    "deductions": 25.0
+   },
+   "by_retailer": {
+    "Costco": 25.0
+   },
+   "by_month": [
+    {
+     "month": "2025-03",
+     "deductions": 25.0
+    }
+   ]
+  },
+  {
+   "sku": "TST-024",
+   "product_name": "Test item 24",
+   "product_line": "Sauces",
+   "total_cost": 23.85,
+   "by_dimension": {
+    "compliance_fines": 0.65,
+    "deductions": 2.62,
+    "forgone_revenue": 20.58
+   },
+   "by_retailer": {
+    "DPI Northwest": 23.85
+   },
+   "by_month": [
+    {
+     "month": "2025-03",
+     "compliance_fines": 0.65,
+     "forgone_revenue": 20.58
+    },
+    {
+     "month": "2025-04",
+     "deductions": 2.62
+    }
+   ]
+  },
+  {
+   "sku": "TST-001",
+   "product_name": "Test item 1",
+   "product_line": "Oils",
+   "total_cost": 18.68,
+   "by_dimension": {
+    "compliance_fines": 0.57,
+    "deductions": 14.95,
+    "forgone_revenue": 3.16
+   },
+   "by_retailer": {
+    "Walmart": 18.68
+   },
+   "by_month": [
+    {
+     "month": "2025-01",
+     "compliance_fines": 0.57,
+     "forgone_revenue": 3.16
+    },
+    {
+     "month": "2025-02",
+     "deductions": 14.95
+    }
+   ]
+  },
+  {
+   "sku": "Other",
+   "product_name": "Other (4 SKUs)",
+   "product_line": "Other",
+   "total_cost": 24.81,
+   "by_dimension": {
+    "compliance_fines": 7.9,
+    "deductions": 16.91
+   },
+   "by_retailer": {
+    "DPI Northwest": 9.51,
+    "KeHE": 2.36,
+    "Walmart": 9.29,
+    "Whole Foods": 3.65
+   },
+   "by_month": [
+    {
+     "month": "2025-02",
+     "compliance_fines": 6.01,
+     "deductions": 9.29
+    },
+    {
+     "month": "2025-03",
+     "compliance_fines": 1.89
+    },
+    {
+     "month": "2025-04",
+     "deductions": 7.61
+    }
+   ]
+  }
+ ],
+ "cost_summary.json": [
+  {
+   "dimension": "forgone_revenue",
+   "total_cost": 1983.08,
+   "pct_of_shipped": 0.1139,
+   "description": "Units not shipped × wholesale price. Secondary: forgone contribution margin."
+  },
+  {
+   "dimension": "compliance_fines",
+   "total_cost": 327.31,
+   "pct_of_shipped": 0.0188,
+   "description": "Contractual OTIF fines applied to real shortfall events. Rates from industry-standard retailer compliance programs."
+  },
+  {
+   "dimension": "chargebacks",
+   "total_cost": 196.89,
+   "pct_of_shipped": 0.0113,
+   "description": "Event-driven chargebacks for short_ship reason. Actual amounts from platform — no fallback rates."
+  },
+  {
+   "dimension": "deductions",
+   "total_cost": 118.41,
+   "pct_of_shipped": 0.0068,
+   "description": "Event-driven deductions for short_ship type. Actual amounts withheld from remittance payments."
+  }
+ ],
+ "meta.json": {
+  "time_window": {
+   "start": "2025-01-06",
+   "end": "2025-03-28"
+  },
+  "total_skus": 24,
+  "shipped_revenue": 17410.72,
+  "total_demand": 19393.8,
+  "total_orders": 13,
+  "total_lines": 25,
+  "overall_fill_rate": 0.8977,
+  "retailer_fill_rate": 0.9109,
+  "distributor_fill_rate": 0.8788,
+  "contribution_margin_pct": 0.52,
+  "cost_parameters": {
+   "fine_walmart": {
+    "value": 0.03,
+    "unit": "fraction",
+    "basis": "short_cases_wholesale",
+    "level": "case",
+    "description": "Walmart compliance fine schedule"
+   },
+   "fine_costco": {
+    "value": 250.0,
+    "unit": "USD",
+    "basis": "flat",
+    "level": "PO",
+    "description": "Costco compliance fine schedule"
+   },
+   "fine_whole_foods": {
+    "value": 0.02,
+    "unit": "fraction",
+    "basis": "po_cogs",
+    "level": "PO",
+    "description": "Whole Foods compliance fine schedule"
+   },
+   "fine_sprouts": {
+    "value": 0.01,
+    "unit": "fraction",
+    "basis": "po_cogs",
+    "level": "PO",
+    "description": "Sprouts compliance fine schedule"
+   },
+   "fine_kroger": {
+    "value": 0.01,
+    "unit": "fraction",
+    "basis": "po_cogs",
+    "level": "PO",
+    "description": "Kroger compliance fine schedule"
+   },
+   "fine_regional": {
+    "value": 0.01,
+    "unit": "fraction",
+    "basis": "po_cogs",
+    "level": "PO",
+    "description": "Regional compliance fine schedule"
+   },
+   "fine_unfi": {
+    "value": 0.03,
+    "unit": "fraction",
+    "basis": "shorted_value",
+    "level": "PO",
+    "description": "UNFI compliance fine schedule"
+   },
+   "fine_kehe": {
+    "value": 0.02,
+    "unit": "fraction",
+    "basis": "po_cogs",
+    "level": "PO",
+    "description": "KeHE compliance fine schedule"
+   },
+   "fine_dpi_northwest": {
+    "value": 0.01,
+    "unit": "fraction",
+    "basis": "po_cogs",
+    "level": "PO",
+    "description": "DPI Northwest compliance fine schedule"
+   }
+  }
+ },
+ "orders_by_month.json": [
+  {
+   "month": "2025-01",
+   "shipped_revenue": 7928.98,
+   "demand": 8630.04,
+   "order_count": 4
+  },
+  {
+   "month": "2025-02",
+   "shipped_revenue": 5279.34,
+   "demand": 6126.48,
+   "order_count": 5
+  },
+  {
+   "month": "2025-03",
+   "shipped_revenue": 4202.4,
+   "demand": 4637.28,
+   "order_count": 4
+  }
+ ],
+ "validation.json": {
+  "baseline_totals": {
+   "forgone_revenue": 1983.08,
+   "compliance_fines": 327.31,
+   "chargebacks": 196.89,
+   "deductions": 118.41,
+   "total": 2625.69
+  },
+  "shipped_revenue": 17410.72,
+  "overall_fill_rate": 0.8977
+ }
+}

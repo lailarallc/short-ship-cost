@@ -22,10 +22,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install deps
-        run: pip install pytest psycopg2-binary
-      - name: Demo data and calculations
+      - name: The engine, with no database driver installed
         shell: bash
         run: |
-          python -m pytest tests/test_demo_golden.py tests/test_walmart_fine.py tests/test_engine_parity.py -q -rs | tee result.txt
+          pip install pytest
+          python -m pytest tests/test_engine_costs.py tests/test_walmart_fine.py -q -rs | tee result.txt
+          if grep -qE "[0-9]+ skipped" result.txt; then echo "::error::a test was skipped"; exit 1; fi
+      - name: Demo data and the demo script
+        shell: bash
+        run: |
+          pip install psycopg2-binary
+          python -m pytest tests/test_demo_golden.py tests/test_engine_parity.py tests/test_prod_guard_wiring.py -q -rs | tee result.txt
           if grep -qE "[0-9]+ skipped" result.txt; then echo "::error::a test was skipped"; exit 1; fi
