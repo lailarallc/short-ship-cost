@@ -19,6 +19,12 @@ Each entry:
 
 ## Architecture & Pipeline
 
+### 2026-12-31 — One engine prices the demo and a client's files (pilot, not merged)
+- **Why:** `client_mode.py` worked out one of the four costs with its own arithmetic, so the demo proved nothing about a client run. Shawn picked this tool as the tool-refresh-2027 pilot.
+- **Decision:** `engine/costs.py` holds the calculations and takes plain rows. `rebuild_from_platform.py` keeps the queries and the JSON shaping. `client_mode.py` reads files and writes the report. The eight published files are locked and did not change.
+- **Scope:** `engine/`, `scripts/rebuild_from_platform.py`, `client_mode.py`
+- **Do not:** Work out a cost in `client_mode.py` or in the demo script. Do not turn a missing input into $0. Do not put anything but the eight locked files in `web/public/data/`.
+
 ### 2026-05-07 — Use Cinderhaven Provisions as the fictional brand for all data and narrative
 - **Why:** Cinderhaven is the shared synthetic dataset across the portfolio. Using it maintains consistency and allows future cross-referencing between projects. This is a portfolio piece, not a client deliverable.
 - **Scope:** Global

@@ -59,7 +59,7 @@ FORGONE_BASES = {"revenue": "wholesale revenue", "margin": "contribution margin"
 LABELS = {costs.FORGONE: "Forgone sales", costs.FINES: "Compliance fines",
           costs.CHARGEBACKS: "Chargebacks", costs.DEDUCTIONS: "Deductions"}
 NO_ITEM, NO_MONTH, NOT_PRICED = "Not tied to an item", "Not tied to a month", "Not priced"
-ON_PAGE = 8  # rows a table shows on the page; the CSVs have every row
+ON_PAGE = 6  # rows a table shows on the page; the CSVs have every row
 
 
 # ---------------------------------------------------------------------------
@@ -442,7 +442,7 @@ margin:0 0 12px;padding-bottom:6px;border-bottom:1px solid {P.LL_GRIDLINE}}}
 .ll-table td{{padding:8px 12px;border-bottom:1px solid {P.LL_GRIDLINE}}}
 .ll-limitations{{margin:0;padding-left:20px}}.ll-limitations li{{margin-bottom:6px}}
 .ll-table td{{vertical-align:top}}.ll-table th.num{{text-align:right}}.ll-gap td{{color:{P.LL_TEXT_SEC}}}
-.ll-scroll{{overflow-x:auto}}.ll-more{{font-size:13px;color:{P.LL_TEXT_SEC};margin:8px 0 0}}
+.ll-scroll{{overflow-x:auto}}.ll-prov-inputs .mono{{word-break:break-all}}.ll-more{{font-size:13px;color:{P.LL_TEXT_SEC};margin:8px 0 0}}
 .num{{text-align:right;font-variant-numeric:tabular-nums}}
 .ll-provenance{{margin-top:40px;background:{P.LL_CARD_BG};color:{P.LL_CARD_TEXT};
 padding:20px 24px;border-radius:2px;font-size:13px}}
