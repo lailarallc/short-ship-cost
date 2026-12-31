@@ -1,0 +1,27 @@
+# Quellwood Provisions is an invented company. Its files test the client run:
+# its own column names, cases, US dates, and no fine terms or chargeback file.
+client:
+  name: "Quellwood Provisions (invented)"
+engagement:
+  id: "QUELLWOOD-TEST"
+as_of_date: "2026-06-30"
+prepared_by: "Lailara LLC"
+demo: true
+basis:
+  forgone_basis: "revenue"
+quantities_in: "cases"
+prices_per: "case"
+short_ship_reasons:
+  deductions: ["SHORTAGE"]
+columns:
+  order_id: "PO Number"
+  retailer: "Customer"
+  sku: "Item #"
+  ship_date: "Ship Date"
+  units_ordered: "Cases Ordered"
+  units_shipped: "Cases Shipped"
+  unit_price: "Case Price"
+  case_size: "Case Pack"
+  reason: "Code"
+  amount: "Amount"
+  date: "Taken On"

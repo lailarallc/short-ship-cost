@@ -2,9 +2,9 @@
 causal fulfillment data.
 
 Queries the Postgres that DATABASE_URL names: a local copy on native
-PostgreSQL 17, or a flyctl proxy to production.  Computes 4
-dimensions (forgone_revenue, compliance_fines, chargebacks, deductions),
-writes data/short_ship_cost.db, exports JSON for the React app, and
+PostgreSQL 17, or a flyctl proxy to production.  Hands its order lines,
+chargebacks and deductions to engine/costs.py, which prices the 4 dimensions
+(forgone_revenue, compliance_fines, chargebacks, deductions), then writes data/short_ship_cost.db, exports JSON for the React app, and
 prints the figure summary.
 
 Run from repo root:
@@ -26,6 +26,9 @@ import psycopg2.extras
 import prod_guard
 
 REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO))
+from engine import costs  # noqa: E402
+
 COST_DB = REPO / "data" / "short_ship_cost.db"
 JSON_DIR = REPO / "web" / "public" / "data"
 
@@ -99,460 +102,99 @@ def ch(partner_id: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Dimension 1: Forgone revenue (+ contribution margin)
+# The platform's tables, as the engine takes them
 # ---------------------------------------------------------------------------
 
-def compute_forgone_revenue(conn) -> dict:
-    sql_retailer = """
-        SELECT
-            o.retailer_id          AS partner_id,
-            sl.sku,
-            to_char(s.ship_date, 'YYYY-MM') AS month,
-            sl.units_ordered - sl.units_shipped AS units_short,
-            ol.unit_price,
-            sc.cogs_per_unit
-        FROM raw.retailer_shipment_lines sl
-        JOIN raw.retailer_shipments s  ON sl.shipment_id = s.shipment_id
-        JOIN raw.retailer_orders o     ON s.order_id = o.order_id
-        JOIN raw.retailer_order_lines ol ON o.order_id = ol.order_id AND sl.sku = ol.sku
-        JOIN raw.sku_costs sc          ON sl.sku = sc.sku
-        WHERE sl.units_shipped < sl.units_ordered
-    """
-    sql_distributor = """
-        SELECT
-            o.distributor_id       AS partner_id,
-            sl.sku,
-            to_char(s.ship_date, 'YYYY-MM') AS month,
-            sl.units_ordered - sl.units_shipped AS units_short,
-            ol.unit_price,
-            sc.cogs_per_unit
-        FROM raw.distributor_shipment_lines sl
-        JOIN raw.distributor_shipments s  ON sl.shipment_id = s.shipment_id
-        JOIN raw.distributor_orders o     ON s.order_id = o.order_id
-        JOIN raw.distributor_order_lines ol ON o.order_id = ol.order_id AND sl.sku = ol.sku
-        JOIN raw.sku_costs sc             ON sl.sku = sc.sku
-        WHERE sl.units_shipped < sl.units_ordered
-    """
-    rows = []
-    totals = {"revenue": 0.0, "contribution": 0.0}
+DESCRIPTIONS = {
+    costs.FORGONE: "Units not shipped × wholesale price. Secondary: forgone contribution margin.",
+    costs.FINES: "Contractual OTIF fines applied to real shortfall events. "
+                 "Rates from industry-standard retailer compliance programs.",
+    costs.CHARGEBACKS: "Event-driven chargebacks for short_ship reason. "
+                       "Actual amounts from platform — no fallback rates.",
+    costs.DEDUCTIONS: "Event-driven deductions for short_ship type. "
+                      "Actual amounts withheld from remittance payments.",
+}
+
+
+def _rows(conn, sql: str) -> list:
     with conn.cursor(cursor_factory=psycopg2.extras.DictCursor) as cur:
-        for sql in (sql_retailer, sql_distributor):
-            cur.execute(sql)
-            for r in cur:
-                rev = float(r["units_short"]) * float(r["unit_price"])
-                cogs = float(r["units_short"]) * float(r["cogs_per_unit"])
-                contrib = rev - cogs
-                totals["revenue"] += rev
-                totals["contribution"] += contrib
-                rows.append({
-                    "retailer": ch(r["partner_id"]),
-                    "sku": r["sku"],
-                    "month": r["month"],
-                    "cost": rev,
-                    "contribution": contrib,
-                })
-
-    result = _build_result(
-        "forgone_revenue",
-        "Units not shipped × wholesale price. Secondary: forgone contribution margin.",
-        rows,
-    )
-    result["forgone_contribution"] = totals["contribution"]
-    return result
+        cur.execute(sql)
+        return cur.fetchall()
 
 
-# ---------------------------------------------------------------------------
-# Dimension 2: Compliance fines (modeled from contractual schedules)
-# ---------------------------------------------------------------------------
-
-def _load_po_lines(conn) -> dict:
-    """Load all PO lines with shipment data, grouped by (order_id, channel)."""
-    po_data = defaultdict(lambda: {"lines": [], "channel": None, "month": None})
-
-    sql_retailer = """
+def load_order_lines(conn, kind: str) -> list[dict]:
+    """Every shipped order line. kind: retailer or distributor."""
+    sql = f"""
         SELECT
             o.order_id,
-            o.retailer_id AS partner_id,
+            o.{kind}_id AS partner_id,
             sl.sku,
-            to_char(s.ship_date, 'YYYY-MM') AS month,
+            s.ship_date::text AS ship_date,
             sl.units_ordered,
             sl.units_shipped,
             ol.unit_price,
             sc.cogs_per_unit,
             pm.case_pack_qty
-        FROM raw.retailer_shipment_lines sl
-        JOIN raw.retailer_shipments s  ON sl.shipment_id = s.shipment_id
-        JOIN raw.retailer_orders o     ON s.order_id = o.order_id
-        JOIN raw.retailer_order_lines ol ON o.order_id = ol.order_id AND sl.sku = ol.sku
+        FROM raw.{kind}_shipment_lines sl
+        JOIN raw.{kind}_shipments s  ON sl.shipment_id = s.shipment_id
+        JOIN raw.{kind}_orders o     ON s.order_id = o.order_id
+        JOIN raw.{kind}_order_lines ol ON o.order_id = ol.order_id AND sl.sku = ol.sku
         JOIN raw.sku_costs sc          ON sl.sku = sc.sku
         JOIN raw.product_master pm     ON sl.sku = pm.sku
     """
-    sql_distributor = """
-        SELECT
-            o.order_id,
-            o.distributor_id AS partner_id,
-            sl.sku,
-            to_char(s.ship_date, 'YYYY-MM') AS month,
-            sl.units_ordered,
-            sl.units_shipped,
-            ol.unit_price,
-            sc.cogs_per_unit,
-            pm.case_pack_qty
-        FROM raw.distributor_shipment_lines sl
-        JOIN raw.distributor_shipments s  ON sl.shipment_id = s.shipment_id
-        JOIN raw.distributor_orders o     ON s.order_id = o.order_id
-        JOIN raw.distributor_order_lines ol ON o.order_id = ol.order_id AND sl.sku = ol.sku
-        JOIN raw.sku_costs sc             ON sl.sku = sc.sku
-        JOIN raw.product_master pm        ON sl.sku = pm.sku
-    """
-    with conn.cursor(cursor_factory=psycopg2.extras.DictCursor) as cur:
-        for sql in (sql_retailer, sql_distributor):
-            cur.execute(sql)
-            for r in cur:
-                oid = r["order_id"]
-                po_data[oid]["lines"].append({
-                    "sku": r["sku"],
-                    "units_ordered": int(r["units_ordered"]),
-                    "units_shipped": int(r["units_shipped"]),
-                    "unit_price": float(r["unit_price"]),
-                    "cogs": float(r["cogs_per_unit"]),
-                    "case_pack": int(r["case_pack_qty"]),
-                })
-                po_data[oid]["channel"] = ch(r["partner_id"])
-                po_data[oid]["month"] = r["month"]
-    return dict(po_data)
+    return [{
+        "order_id": r["order_id"],
+        "partner": ch(r["partner_id"]),
+        "item": r["sku"],
+        "ship_date": r["ship_date"],
+        "units_ordered": int(r["units_ordered"]),
+        "units_shipped": int(r["units_shipped"]),
+        "unit_price": float(r["unit_price"]),
+        "unit_cost": float(r["cogs_per_unit"]),
+        "case_size": int(r["case_pack_qty"]),
+    } for r in _rows(conn, sql)]
 
 
-def _short_units_in_whole_cases(L: dict) -> int:
-    """Short units rounded up to whole cases, capped at the units ordered."""
-    units_short = L["units_ordered"] - L["units_shipped"]
-    if units_short <= 0:
-        return 0
-    cases = -(-units_short // L["case_pack"])
-    return min(cases * L["case_pack"], L["units_ordered"])
-
-
-def compute_compliance_fines(conn, po_data: dict | None = None) -> dict:
-    if po_data is None:
-        po_data = _load_po_lines(conn)
-
-    rows = []
-    for order_id, payload in po_data.items():
-        channel = payload["channel"]
-        month = payload["month"]
-        lines = payload["lines"]
-        schedule = FINE_SCHEDULE.get(channel)
-        if not schedule:
-            continue
-        basis_kind, rate, target = schedule
-
-        po_demand_value = sum(L["units_ordered"] * L["unit_price"] for L in lines)
-        po_shipped_value = sum(L["units_shipped"] * L["unit_price"] for L in lines)
-        po_demand_cogs = sum(L["units_ordered"] * L["cogs"] for L in lines)
-        shorted_value = po_demand_value - po_shipped_value
-        po_fill = po_shipped_value / po_demand_value if po_demand_value else 1.0
-
-        if basis_kind == "short_cases_wholesale":
-            for L in lines:
-                units_fined = _short_units_in_whole_cases(L)
-                if units_fined > 0:
-                    rows.append({
-                        "retailer": channel,
-                        "sku": L["sku"],
-                        "month": month,
-                        "cost": rate * units_fined * L["unit_price"],
-                    })
-
-        elif basis_kind == "flat":
-            if po_shipped_value < po_demand_value:
-                shortages = [(L["sku"], (L["units_ordered"] - L["units_shipped"]) * L["unit_price"])
-                             for L in lines if L["units_shipped"] < L["units_ordered"]]
-                if shortages:
-                    shortages.sort(key=lambda x: x[1], reverse=True)
-                    rows.append({
-                        "retailer": channel,
-                        "sku": shortages[0][0],
-                        "month": month,
-                        "cost": rate,
-                    })
-
-        elif basis_kind == "po_cogs":
-            if po_fill < target and po_demand_value > 0:
-                fine = rate * po_demand_cogs
-                for L in lines:
-                    share = (L["units_ordered"] * L["unit_price"]) / po_demand_value
-                    rows.append({
-                        "retailer": channel,
-                        "sku": L["sku"],
-                        "month": month,
-                        "cost": fine * share,
-                    })
-
-        elif basis_kind == "shorted_value":
-            if po_fill < target and shorted_value > 0:
-                fine = rate * shorted_value
-                for L in lines:
-                    L_short = (L["units_ordered"] - L["units_shipped"]) * L["unit_price"]
-                    if L_short > 0:
-                        rows.append({
-                            "retailer": channel,
-                            "sku": L["sku"],
-                            "month": month,
-                            "cost": fine * (L_short / shorted_value),
-                        })
-
-    return _build_result(
-        "compliance_fines",
-        "Contractual OTIF fines applied to real shortfall events. "
-        "Rates from industry-standard retailer compliance programs.",
-        rows,
-    )
-
-
-# ---------------------------------------------------------------------------
-# Dimension 3: Short-ship chargebacks (actual event-driven)
-# ---------------------------------------------------------------------------
-
-def compute_chargebacks(conn) -> dict:
+def load_chargebacks(conn) -> list[dict]:
     sql = """
-        SELECT retailer_id AS partner_id, sku,
+        SELECT retailer_id AS partner_id, sku, reason,
                to_char(month, 'YYYY-MM') AS month,
-               amount::float AS cost
+               amount::float AS amount
         FROM raw.retailer_chargebacks
-        WHERE reason = 'short_ship'
         UNION ALL
-        SELECT distributor_id AS partner_id, sku,
+        SELECT distributor_id AS partner_id, sku, reason,
                to_char(month, 'YYYY-MM') AS month,
-               amount::float AS cost
+               amount::float AS amount
         FROM raw.distributor_chargebacks
-        WHERE reason = 'short_ship'
     """
-    rows = []
-    with conn.cursor(cursor_factory=psycopg2.extras.DictCursor) as cur:
-        cur.execute(sql)
-        for r in cur:
-            rows.append({
-                "retailer": ch(r["partner_id"]),
-                "sku": r["sku"],
-                "month": r["month"],
-                "cost": float(r["cost"]),
-            })
-    return _build_result(
-        "chargebacks",
-        "Event-driven chargebacks for short_ship reason. "
-        "Actual amounts from platform — no fallback rates.",
-        rows,
-    )
+    return [{"partner": ch(r["partner_id"]), "item": r["sku"], "month": r["month"],
+             "reason": r["reason"], "amount": float(r["amount"])} for r in _rows(conn, sql)]
 
 
-# ---------------------------------------------------------------------------
-# Dimension 4: Short-ship deductions (actual event-driven)
-# ---------------------------------------------------------------------------
-
-def compute_deductions(conn) -> dict:
-    """Query short_ship deductions and attribute to SKUs by order-line
-    demand share.  Deductions are order-level — a naive JOIN to
-    order_lines fans out the amount across every SKU on the order."""
-    sql_retailer = """
-        SELECT rd.deduction_id,
-               rd.retailer_id AS partner_id,
-               rd.order_id,
-               to_char(rd.deduction_date, 'YYYY-MM') AS month,
-               rd.amount::float AS cost
-        FROM raw.retailer_deductions rd
-        WHERE rd.deduction_type = 'short_ship'
-    """
-    sql_dist = """
-        SELECT dd.deduction_id,
-               dd.distributor_id AS partner_id,
-               dd.order_id,
-               to_char(dd.deduction_date, 'YYYY-MM') AS month,
-               dd.amount::float AS cost
-        FROM raw.distributor_deductions dd
-        WHERE dd.deduction_type = 'short_ship'
-    """
-    # Load order-line shares for SKU attribution
-    order_sku_shares = {}  # order_id -> [{sku, share}]
-    share_sql = """
-        SELECT order_id, sku, line_total::float AS lt
-        FROM raw.retailer_order_lines
-        UNION ALL
-        SELECT order_id, sku, line_total::float AS lt
-        FROM raw.distributor_order_lines
-    """
-    with conn.cursor(cursor_factory=psycopg2.extras.DictCursor) as cur:
-        cur.execute(share_sql)
-        order_totals = defaultdict(float)
-        order_lines_raw = defaultdict(list)
-        for r in cur:
-            order_lines_raw[r["order_id"]].append({"sku": r["sku"], "lt": r["lt"]})
-            order_totals[r["order_id"]] += r["lt"]
-        for oid, lines in order_lines_raw.items():
-            total = order_totals[oid]
-            if total > 0:
-                order_sku_shares[oid] = [
-                    {"sku": L["sku"], "share": L["lt"] / total}
-                    for L in lines
-                ]
-            else:
-                order_sku_shares[oid] = [
-                    {"sku": L["sku"], "share": 1.0 / len(lines)}
-                    for L in lines
-                ]
-
-    rows = []
-    with conn.cursor(cursor_factory=psycopg2.extras.DictCursor) as cur:
-        for sql in (sql_retailer, sql_dist):
-            cur.execute(sql)
-            for r in cur:
-                channel = ch(r["partner_id"])
-                month = r["month"]
-                cost = float(r["cost"])
-                oid = r["order_id"]
-
-                shares = order_sku_shares.get(oid)
-                if shares:
-                    for s in shares:
-                        rows.append({
-                            "retailer": channel,
-                            "sku": s["sku"],
-                            "month": month,
-                            "cost": cost * s["share"],
-                        })
-                else:
-                    rows.append({
-                        "retailer": channel,
-                        "sku": "UNATTRIBUTED",
-                        "month": month,
-                        "cost": cost,
-                    })
-
-    return _build_result(
-        "deductions",
-        "Event-driven deductions for short_ship type. "
-        "Actual amounts withheld from remittance payments.",
-        rows,
-    )
-
-
-# ---------------------------------------------------------------------------
-# Aggregation helpers
-# ---------------------------------------------------------------------------
-
-def _build_result(dimension: str, description: str, rows: list[dict]) -> dict:
-    by_retailer = defaultdict(float)
-    by_sku = defaultdict(float)
-    by_month = defaultdict(float)
-    by_retailer_month = defaultdict(float)
-    by_sku_month = defaultdict(float)
-    by_sku_retailer = defaultdict(float)
-    total = 0.0
-
-    for r in rows:
-        cost = r["cost"]
-        retailer = r["retailer"]
-        sku = r.get("sku")
-        month = r.get("month")
-        total += cost
-        by_retailer[retailer] += cost
-        if sku:
-            by_sku[sku] += cost
-        if month:
-            by_month[month] += cost
-        if retailer and month:
-            by_retailer_month[(retailer, month)] += cost
-        if sku and month:
-            by_sku_month[(sku, month)] += cost
-        if sku and retailer:
-            by_sku_retailer[(sku, retailer)] += cost
-
-    return {
-        "dimension": dimension,
-        "description": description,
-        "total_cost": total,
-        "by_retailer": [{"retailer": k, "cost": v} for k, v in sorted(by_retailer.items())],
-        "by_sku": [{"sku": k, "cost": v} for k, v in sorted(by_sku.items(), key=lambda x: -x[1])],
-        "by_month": [{"month": k, "cost": v} for k, v in sorted(by_month.items())],
-        "by_retailer_month": [
-            {"retailer": r, "month": m, "cost": v}
-            for (r, m), v in sorted(by_retailer_month.items())
-        ],
-        "by_sku_month": [
-            {"sku": s, "month": m, "cost": v}
-            for (s, m), v in sorted(by_sku_month.items())
-        ],
-        "by_sku_retailer": [
-            {"sku": s, "retailer": r, "cost": v}
-            for (s, r), v in sorted(by_sku_retailer.items())
-        ],
-    }
-
-
-# ---------------------------------------------------------------------------
-# Revenue and fill-rate queries
-# ---------------------------------------------------------------------------
-
-def compute_revenue_and_fill(conn) -> dict:
-    """Compute invoiced revenue and fill rates from platform data."""
+def load_deductions(conn) -> list[dict]:
+    """Deductions are against an order, not an item; the engine shares them out."""
     sql = """
-        WITH retailer AS (
-            SELECT
-                SUM(sl.units_ordered * ol.unit_price) AS demand,
-                SUM(sl.units_shipped * ol.unit_price) AS shipped,
-                COUNT(DISTINCT o.order_id) AS orders,
-                COUNT(*) AS lines
-            FROM raw.retailer_shipment_lines sl
-            JOIN raw.retailer_shipments s ON sl.shipment_id = s.shipment_id
-            JOIN raw.retailer_orders o ON s.order_id = o.order_id
-            JOIN raw.retailer_order_lines ol ON o.order_id = ol.order_id AND sl.sku = ol.sku
-        ),
-        distributor AS (
-            SELECT
-                SUM(sl.units_ordered * ol.unit_price) AS demand,
-                SUM(sl.units_shipped * ol.unit_price) AS shipped,
-                COUNT(DISTINCT o.order_id) AS orders,
-                COUNT(*) AS lines
-            FROM raw.distributor_shipment_lines sl
-            JOIN raw.distributor_shipments s ON sl.shipment_id = s.shipment_id
-            JOIN raw.distributor_orders o ON s.order_id = o.order_id
-            JOIN raw.distributor_order_lines ol ON o.order_id = ol.order_id AND sl.sku = ol.sku
-        )
-        SELECT
-            r.demand AS ret_demand, r.shipped AS ret_shipped,
-            r.orders AS ret_orders, r.lines AS ret_lines,
-            d.demand AS dist_demand, d.shipped AS dist_shipped,
-            d.orders AS dist_orders, d.lines AS dist_lines
-        FROM retailer r, distributor d
+        SELECT retailer_id AS partner_id, order_id, deduction_type AS reason,
+               to_char(deduction_date, 'YYYY-MM') AS month,
+               amount::float AS amount
+        FROM raw.retailer_deductions
+        UNION ALL
+        SELECT distributor_id AS partner_id, order_id, deduction_type AS reason,
+               to_char(deduction_date, 'YYYY-MM') AS month,
+               amount::float AS amount
+        FROM raw.distributor_deductions
     """
-    with conn.cursor(cursor_factory=psycopg2.extras.DictCursor) as cur:
-        cur.execute(sql)
-        r = cur.fetchone()
+    return [{"partner": ch(r["partner_id"]), "order_id": r["order_id"], "month": r["month"],
+             "reason": r["reason"], "amount": float(r["amount"])} for r in _rows(conn, sql)]
 
-    ret_demand = float(r["ret_demand"] or 0)
-    ret_shipped = float(r["ret_shipped"] or 0)
-    dist_demand = float(r["dist_demand"] or 0)
-    dist_shipped = float(r["dist_shipped"] or 0)
 
-    total_demand = ret_demand + dist_demand
-    total_shipped = ret_shipped + dist_shipped
-
-    return {
-        "retailer_demand": ret_demand,
-        "retailer_shipped": ret_shipped,
-        "retailer_fill": ret_shipped / ret_demand if ret_demand else 0,
-        "retailer_orders": int(r["ret_orders"]),
-        "retailer_lines": int(r["ret_lines"]),
-        "distributor_demand": dist_demand,
-        "distributor_shipped": dist_shipped,
-        "distributor_fill": dist_shipped / dist_demand if dist_demand else 0,
-        "distributor_orders": int(r["dist_orders"]),
-        "distributor_lines": int(r["dist_lines"]),
-        "total_demand": total_demand,
-        "total_shipped": total_shipped,
-        "overall_fill": total_shipped / total_demand if total_demand else 0,
-        "total_orders": int(r["ret_orders"]) + int(r["dist_orders"]),
-        "total_lines": int(r["ret_lines"]) + int(r["dist_lines"]),
-    }
+def load_order_values(conn) -> list[tuple]:
+    sql = """
+        SELECT order_id, sku, line_total::float AS lt FROM raw.retailer_order_lines
+        UNION ALL
+        SELECT order_id, sku, line_total::float AS lt FROM raw.distributor_order_lines
+    """
+    return [(r["order_id"], r["sku"], r["lt"]) for r in _rows(conn, sql)]
 
 
 def compute_time_window(conn) -> tuple[str, str]:
@@ -568,199 +210,23 @@ def compute_time_window(conn) -> tuple[str, str]:
         return cur.fetchone()
 
 
-def compute_orders_by_month(conn) -> list[dict]:
-    sql = """
-        SELECT
-            to_char(s.ship_date, 'YYYY-MM') AS month,
-            SUM(sl.units_shipped * ol.unit_price) AS shipped_revenue,
-            SUM(sl.units_ordered * ol.unit_price) AS demand,
-            COUNT(DISTINCT o.order_id) AS order_count
-        FROM raw.retailer_shipment_lines sl
-        JOIN raw.retailer_shipments s ON sl.shipment_id = s.shipment_id
-        JOIN raw.retailer_orders o ON s.order_id = o.order_id
-        JOIN raw.retailer_order_lines ol ON o.order_id = ol.order_id AND sl.sku = ol.sku
-        GROUP BY 1
-        UNION ALL
-        SELECT
-            to_char(s.ship_date, 'YYYY-MM') AS month,
-            SUM(sl.units_shipped * ol.unit_price) AS shipped_revenue,
-            SUM(sl.units_ordered * ol.unit_price) AS demand,
-            COUNT(DISTINCT o.order_id) AS order_count
-        FROM raw.distributor_shipment_lines sl
-        JOIN raw.distributor_shipments s ON sl.shipment_id = s.shipment_id
-        JOIN raw.distributor_orders o ON s.order_id = o.order_id
-        JOIN raw.distributor_order_lines ol ON o.order_id = ol.order_id AND sl.sku = ol.sku
-        GROUP BY 1
-    """
-    merged = defaultdict(lambda: {"shipped": 0.0, "demand": 0.0, "orders": 0})
-    with conn.cursor(cursor_factory=psycopg2.extras.DictCursor) as cur:
-        cur.execute(sql)
-        for r in cur:
-            m = r["month"]
-            merged[m]["shipped"] += float(r["shipped_revenue"] or 0)
-            merged[m]["demand"] += float(r["demand"] or 0)
-            merged[m]["orders"] += int(r["order_count"])
-
-    return [
-        {"month": m, "shipped_revenue": round(v["shipped"], 2),
-         "demand": round(v["demand"], 2), "order_count": v["orders"]}
-        for m, v in sorted(merged.items())
-    ]
+def revenue_and_fill(retailer: list[dict], distributor: list[dict]) -> dict:
+    """The sales and fill figures the exports print, by channel and overall."""
+    r, d, both = costs.sales(retailer), costs.sales(distributor), costs.sales(retailer + distributor)
+    return {
+        "retailer_fill": r["fill"],
+        "distributor_fill": d["fill"],
+        "overall_fill": both["fill"],
+        "total_demand": both["demand"],
+        "total_shipped": both["shipped"],
+        "total_orders": both["orders"],
+        "total_lines": both["lines"],
+    }
 
 
-# ---------------------------------------------------------------------------
-# Buffer simulation
-# ---------------------------------------------------------------------------
-
-BUFFER_TARGETS = (0.95, 0.97, 0.98, 0.99)
-
-
-def simulate_buffer(conn, baseline_results: dict, rev_info: dict) -> list[dict]:
-    """Simulate 'what if fill were higher' for forgone revenue and
-    compliance fines.  Chargebacks and deductions are actual events —
-    scaled proportionally to remaining short ratio."""
-    po_data = _load_po_lines(conn)
-    current_fill = rev_info["overall_fill"]
-
-    scenarios = []
-    for target in BUFFER_TARGETS:
-        sim_results = {}
-
-        # Forgone revenue: lift each short line to target
-        sim_forgone = _simulate_forgone_at(conn, target)
-        sim_results["forgone_revenue"] = sim_forgone
-
-        # Compliance fines: recompute with lifted fill
-        sim_fines = _simulate_fines_at(po_data, target)
-        sim_results["compliance_fines"] = sim_fines
-
-        # Chargebacks and deductions: scale by remaining short ratio
-        if current_fill < 1.0:
-            remaining_short_ratio = (1.0 - target) / (1.0 - current_fill)
-            remaining_short_ratio = max(0.0, min(1.0, remaining_short_ratio))
-        else:
-            remaining_short_ratio = 0.0
-
-        for dim in ("chargebacks", "deductions"):
-            base = baseline_results[dim]["total_cost"]
-            sim_results[dim] = {
-                "dimension": dim,
-                "total_cost": base * remaining_short_ratio,
-            }
-
-        sim_total = sum(r["total_cost"] for r in sim_results.values())
-        base_total = sum(baseline_results[d]["total_cost"] for d in sim_results)
-        recovery = base_total - sim_total
-        recovery_pct = (recovery / base_total * 100) if base_total else 0
-
-        # Compute achieved fill (approximate)
-        achieved = min(target, 1.0)
-
-        scenarios.append({
-            "target_fill_rate": target,
-            "actual_fill_rate_achieved": achieved,
-            "total_cost": sim_total,
-            "total_recovery": recovery,
-            "recovery_pct": recovery_pct,
-            "by_dimension": {
-                dim: {
-                    "original": baseline_results[dim]["total_cost"],
-                    "simulated": sim_results[dim]["total_cost"],
-                    "recovery": baseline_results[dim]["total_cost"] - sim_results[dim]["total_cost"],
-                    "recovery_pct": (
-                        (baseline_results[dim]["total_cost"] - sim_results[dim]["total_cost"])
-                        / baseline_results[dim]["total_cost"] * 100
-                    ) if baseline_results[dim]["total_cost"] else 0,
-                }
-                for dim in sim_results
-            },
-        })
-
-    return scenarios
-
-
-def _simulate_forgone_at(conn, target: float) -> dict:
-    """Recompute forgone revenue as if each line shipped at least target%."""
-    sql_retailer = """
-        SELECT
-            o.retailer_id AS partner_id, sl.sku,
-            to_char(s.ship_date, 'YYYY-MM') AS month,
-            sl.units_ordered, sl.units_shipped,
-            ol.unit_price
-        FROM raw.retailer_shipment_lines sl
-        JOIN raw.retailer_shipments s  ON sl.shipment_id = s.shipment_id
-        JOIN raw.retailer_orders o     ON s.order_id = o.order_id
-        JOIN raw.retailer_order_lines ol ON o.order_id = ol.order_id AND sl.sku = ol.sku
-        WHERE sl.units_shipped < sl.units_ordered
-    """
-    sql_distributor = """
-        SELECT
-            o.distributor_id AS partner_id, sl.sku,
-            to_char(s.ship_date, 'YYYY-MM') AS month,
-            sl.units_ordered, sl.units_shipped,
-            ol.unit_price
-        FROM raw.distributor_shipment_lines sl
-        JOIN raw.distributor_shipments s  ON sl.shipment_id = s.shipment_id
-        JOIN raw.distributor_orders o     ON s.order_id = o.order_id
-        JOIN raw.distributor_order_lines ol ON o.order_id = ol.order_id AND sl.sku = ol.sku
-        WHERE sl.units_shipped < sl.units_ordered
-    """
-    total = 0.0
-    with conn.cursor(cursor_factory=psycopg2.extras.DictCursor) as cur:
-        for sql in (sql_retailer, sql_distributor):
-            cur.execute(sql)
-            for r in cur:
-                ordered = int(r["units_ordered"])
-                shipped = int(r["units_shipped"])
-                new_shipped = max(shipped, round(ordered * target))
-                new_shipped = min(ordered, new_shipped)
-                still_short = ordered - new_shipped
-                if still_short > 0:
-                    total += still_short * float(r["unit_price"])
-
-    return {"dimension": "forgone_revenue", "total_cost": total}
-
-
-def _simulate_fines_at(po_data: dict, target: float) -> dict:
-    """Recompute compliance fines as if each line shipped at least target%."""
-    total = 0.0
-    for order_id, payload in po_data.items():
-        channel = payload["channel"]
-        lines = payload["lines"]
-        schedule = FINE_SCHEDULE.get(channel)
-        if not schedule:
-            continue
-        basis_kind, rate, threshold = schedule
-
-        sim_lines = []
-        for L in lines:
-            new_shipped = max(L["units_shipped"], round(L["units_ordered"] * target))
-            new_shipped = min(L["units_ordered"], new_shipped)
-            sim_lines.append({**L, "units_shipped": new_shipped})
-
-        po_demand_value = sum(L["units_ordered"] * L["unit_price"] for L in sim_lines)
-        po_shipped_value = sum(L["units_shipped"] * L["unit_price"] for L in sim_lines)
-        po_demand_cogs = sum(L["units_ordered"] * L["cogs"] for L in sim_lines)
-        shorted_value = po_demand_value - po_shipped_value
-        po_fill = po_shipped_value / po_demand_value if po_demand_value else 1.0
-
-        if basis_kind == "short_cases_wholesale":
-            for L in sim_lines:
-                total += rate * _short_units_in_whole_cases(L) * L["unit_price"]
-
-        elif basis_kind == "flat":
-            if po_shipped_value < po_demand_value:
-                total += rate
-
-        elif basis_kind == "po_cogs":
-            if po_fill < threshold:
-                total += rate * po_demand_cogs
-
-        elif basis_kind == "shorted_value":
-            if po_fill < threshold and shorted_value > 0:
-                total += rate * shorted_value
-
-    return {"dimension": "compliance_fines", "total_cost": total}
+def orders_by_month_rows(lines: list[dict]) -> list[dict]:
+    return [{"month": m, "shipped_revenue": _rd(v["shipped"]), "demand": _rd(v["demand"]),
+             "order_count": v["orders"]} for m, v in costs.sales_by_month(lines).items()]
 
 
 # ---------------------------------------------------------------------------
@@ -880,7 +346,7 @@ def write_cost_db(results: dict, rev_info: dict, scenarios: list[dict]) -> None:
 # Print summary
 # ---------------------------------------------------------------------------
 
-def print_summary(results: dict, rev_info: dict, scenarios: list[dict]) -> None:
+def print_summary(results: dict, rev_info: dict, scenarios: list[dict], forgone_margin: float) -> None:
     shipped = rev_info["total_shipped"]
     demand = rev_info["total_demand"]
     print()
@@ -913,9 +379,8 @@ def print_summary(results: dict, rev_info: dict, scenarios: list[dict]) -> None:
     print(f"  {'TOTAL':>25}${grand:>16,.0f}  ${grand/3:>11,.0f}  {grand_pct:>12.2f}%")
     print()
 
-    fr = results["forgone_revenue"]
-    print(f"  Forgone contribution margin (3yr): ${fr.get('forgone_contribution', 0):>12,.0f}")
-    print(f"  Forgone contribution margin (ann): ${fr.get('forgone_contribution', 0)/3:>12,.0f}")
+    print(f"  Forgone contribution margin (3yr): ${forgone_margin:>12,.0f}")
+    print(f"  Forgone contribution margin (ann): ${forgone_margin/3:>12,.0f}")
     print()
 
     print("  BY CHANNEL:")
@@ -1188,34 +653,29 @@ def main() -> int:
     print("Connecting to platform Postgres (local replica)...", flush=True)
     conn = pg_connect()
 
-    print("Computing revenue and fill rates...", flush=True)
-    rev_info = compute_revenue_and_fill(conn)
+    print("Reading order lines...", flush=True)
+    retailer = load_order_lines(conn, "retailer")
+    distributor = load_order_lines(conn, "distributor")
+    lines = retailer + distributor
+    rev_info = revenue_and_fill(retailer, distributor)
     start_date, end_date = compute_time_window(conn)
 
-    print("Dimension 1: forgone_revenue...", flush=True)
-    d1 = compute_forgone_revenue(conn)
-
-    print("Dimension 2: compliance_fines...", flush=True)
-    d2 = compute_compliance_fines(conn)
-
-    print("Dimension 3: chargebacks...", flush=True)
-    d3 = compute_chargebacks(conn)
-
-    print("Dimension 4: deductions...", flush=True)
-    d4 = compute_deductions(conn)
-
+    print("Pricing the four costs...", flush=True)
     results = {
-        "forgone_revenue": d1,
-        "compliance_fines": d2,
-        "chargebacks": d3,
-        "deductions": d4,
+        costs.FORGONE: costs.forgone_sales(lines),
+        costs.FINES: costs.compliance_fines(lines, FINE_SCHEDULE),
+        costs.CHARGEBACKS: costs.chargebacks(load_chargebacks(conn)),
+        costs.DEDUCTIONS: costs.deductions(load_deductions(conn), load_order_values(conn)),
     }
+    for dim, res in results.items():
+        if res["status"] != "priced":
+            raise SystemExit(f"{dim} could not be fully priced, so nothing was written: {res['gaps']}")
+        res["description"] = DESCRIPTIONS[dim]
+    forgone_margin = costs.forgone_sales(lines, basis="margin")["total_cost"]
 
     print("Running buffer simulations...", flush=True)
-    scenarios = simulate_buffer(conn, results, rev_info)
-
-    print("Computing orders by month...", flush=True)
-    orders_by_month = compute_orders_by_month(conn)
+    scenarios = costs.simulate_buffer(lines, results, FINE_SCHEDULE, rev_info["overall_fill"])
+    orders_by_month = orders_by_month_rows(lines)
 
     print("Writing cost database...", flush=True)
     write_cost_db(results, rev_info, scenarios)
@@ -1226,7 +686,7 @@ def main() -> int:
 
     conn.close()
 
-    print_summary(results, rev_info, scenarios)
+    print_summary(results, rev_info, scenarios, forgone_margin)
 
     return 0
 

@@ -50,4 +50,4 @@ jobs:
           pip install "lailara_engagement @ git+https://x-access-token:${LAILARA_ENGAGEMENT_TOKEN}@github.com/lailarallc/lailara-engagement.git@v0.2.3#subdirectory=lib"
       - name: Client-mode suite
         # Per-repo: point this at the repo's client-mode test file.
-        run: python -m pytest tests/test_client_mode.py -q
+        run: python -m pytest tests/test_client_mode.py tests/test_made_up_client.py -q
