@@ -1,24 +1,29 @@
 """Client-mode CLI for Short-Ship Cost.
 
-Prices a client's fulfillment shortfall from their own shipment lines: units
-ordered vs shipped, the fill rate, and the forgone value of what wasn't shipped —
-valued at the client's chosen **basis** (wholesale revenue or contribution
-margin). Runs locally via the shared ``lailara_engagement`` scaffold.
+Prices what a client's short shipments cost, from the client's own files, with
+the same engine that prices the demo (engine/costs.py). This file only reads
+files, checks them, and writes the report. It works nothing out itself.
 
-This is a money tool: the forgone-value basis (revenue vs margin) is a REQUIRED
-config declaration and is printed next to every figure, so a revenue number can
-never be read as margin. Not POS-shaped (shipment lines, not weekly scans), so it
-uses the generic column specs.
+Four costs: forgone sales, compliance fines, chargebacks and deductions. Each is
+priced if the files allow it. One that can't be priced reads "Not priced" and
+names the missing file and where that file usually comes from. It is never a
+zero and never a guess.
 
-Required input: a **shipment-line ledger** — one row per (order line) with units
-ordered/shipped and the unit price (and unit margin if the basis is margin). A
-missing required column blocks with a branded Data Readiness Report; a clean run
-writes a draft-watermarked, provenance-footed **Short-Ship Cost Summary** (HTML)
-+ a per-retailer CSV to ``client-output/``.
+The forgone-value basis (wholesale revenue or contribution margin) is a REQUIRED
+declaration and is printed next to the figure, so a revenue number can never be
+read as margin.
 
-Usage:
-    python client_mode.py --config engagement.yml --input client-data/shipments.csv \
-        [--out client-output] [--final]
+Files (see INPUT-SPEC.md). Orders and shipments come as one file or two; the
+rest are optional:
+
+    python client_mode.py --config engagement.yml --input client-data/shipments.csv
+    python client_mode.py --config engagement.yml --orders client-data/orders.csv \
+        --shipments client-data/shipments.csv [--fine-terms F] [--chargebacks F] \
+        [--deductions F] [--out client-output] [--final]
+
+Writes a one-page Short-Ship Cost Summary (HTML with a print style) and two CSVs.
+Stops with a Data Readiness Report when a file can't be read or nothing can be
+priced. Refuses to write anywhere under web/, which is published.
 """
 
 from __future__ import annotations
@@ -26,9 +31,8 @@ from __future__ import annotations
 import argparse
 import csv as _csv
 import html
+import math
 from pathlib import Path
-
-import pandas as pd
 
 from lailara_engagement import (
     ColumnSpec,
@@ -43,17 +47,29 @@ from lailara_engagement import (
 )
 from lailara_engagement import palette as P
 from lailara_engagement.pos import to_frame
+from lailara_engagement.preflight import Finding
 from lailara_engagement.provenance import Provenance
 
-TOOL = "short-ship-cost"
-TOOL_VERSION = "1.0"
-FORGONE_BASES = {"revenue": "wholesale revenue", "margin": "contribution margin"}
+from engine import costs
 
+TOOL = "short-ship-cost"
+TOOL_VERSION = "2.0"
+WEB = Path(__file__).resolve().parent / "web"
+FORGONE_BASES = {"revenue": "wholesale revenue", "margin": "contribution margin"}
+LABELS = {costs.FORGONE: "Forgone sales", costs.FINES: "Compliance fines",
+          costs.CHARGEBACKS: "Chargebacks", costs.DEDUCTIONS: "Deductions"}
+NO_ITEM, NO_MONTH, NOT_PRICED = "Not tied to an item", "Not tied to a month", "Not priced"
+ON_PAGE = 8  # rows a table shows on the page; the CSVs have every row
+
+
+# ---------------------------------------------------------------------------
+# What the config declares
+# ---------------------------------------------------------------------------
 
 def resolve_forgone_basis(config) -> str:
     name = (config.basis or {}).get("forgone_basis") or config.raw.get("forgone_basis")
     if not name:
-        raise ConfigError(["`basis.forgone_basis` is required — set 'revenue' (wholesale "
+        raise ConfigError(["`basis.forgone_basis` is required: set 'revenue' (wholesale "
                            "price) or 'margin' (contribution margin) so the forgone value "
                            "prints its basis"])
     if name not in FORGONE_BASES:
@@ -61,75 +77,306 @@ def resolve_forgone_basis(config) -> str:
     return name
 
 
-def _ledger_spec(basis: str) -> PreflightSpec:
-    cols = [
-        ColumnSpec(name="line_id", dtype="identifier", required=True, unique=True,
-                   description="unique order-line id", spec_ref="INPUT-SPEC §Shipments"),
-        ColumnSpec(name="retailer", dtype="string", required=True, spec_ref="INPUT-SPEC §Shipments"),
-        ColumnSpec(name="sku", dtype="identifier", required=True, spec_ref="INPUT-SPEC §Shipments"),
-        ColumnSpec(name="ship_date", dtype="date", required=True,
-                   description="ship date; drives the window", spec_ref="INPUT-SPEC §Shipments"),
-        ColumnSpec(name="units_ordered", dtype="number", required=True, not_negative=True,
-                   spec_ref="INPUT-SPEC §Shipments"),
-        ColumnSpec(name="units_shipped", dtype="number", required=True, not_negative=True,
-                   spec_ref="INPUT-SPEC §Shipments"),
-        # unit_price required always (revenue basis); unit_margin required only when
-        # the basis is margin — so a margin engagement can't silently value at revenue.
-        ColumnSpec(name="unit_price", dtype="number", required=True, not_negative=True,
-                   description="wholesale price per unit", spec_ref="INPUT-SPEC §Shipments"),
-        ColumnSpec(name="unit_margin", dtype="number", required=(basis == "margin"),
-                   allow_blank=(basis != "margin"), not_negative=True,
-                   description="contribution margin per unit (required when basis=margin)",
-                   spec_ref="INPUT-SPEC §Shipments"),
-    ]
-    return PreflightSpec(tool=TOOL, version=TOOL_VERSION, columns=cols)
+def resolve_quantities(config) -> tuple[str, str]:
+    """What the quantities count, and what a price is for. Neither is guessed."""
+    quantity = config.raw.get("quantities_in", "units")
+    price = config.raw.get("prices_per", "unit" if quantity == "units" else None)
+    if quantity not in ("units", "cases"):
+        raise ConfigError([f"`quantities_in` {quantity!r} must be 'units' or 'cases'"])
+    if price not in ("unit", "case"):
+        raise ConfigError(["`prices_per` must be 'unit' or 'case', and is required when `quantities_in` is "
+                           "'cases': a case price read as a unit price is wrong by the size of the case"])
+    return quantity, price
 
 
-def compute_shortship(frame: pd.DataFrame, basis: str):
-    val_col = "unit_price" if basis == "revenue" else "unit_margin"
-    shorted = (frame["units_ordered"] - frame["units_shipped"]).clip(lower=0)
-    frame = frame.assign(shorted_units=shorted,
-                         forgone=(shorted * frame[val_col]).round(2))
-    total_ordered = float(frame["units_ordered"].sum())
-    total_shipped = float(frame["units_shipped"].sum())
-    rows = []
-    for retailer, g in frame.groupby(frame["retailer"].fillna("(unspecified)")):
-        ordv, shipv = float(g["units_ordered"].sum()), float(g["units_shipped"].sum())
-        rows.append({"retailer": str(retailer),
-                     "units_ordered": int(ordv), "units_shipped": int(shipv),
-                     "shorted_units": int(g["shorted_units"].sum()),
-                     "fill_rate_pct": round(shipv / ordv * 100, 2) if ordv else 100.0,
-                     "forgone": round(float(g["forgone"].sum()), 2)})
-    rows.sort(key=lambda r: r["forgone"], reverse=True)
-    summary = {
-        "total_forgone": round(float(frame["forgone"].sum()), 2),
-        "total_shorted_units": int(frame["shorted_units"].sum()),
-        "fill_rate_pct": round(total_shipped / total_ordered * 100, 2) if total_ordered else 100.0,
-        "n_lines": len(frame), "basis": basis,
-    }
-    return summary, rows
+def _norm(value) -> str:
+    return str(value).strip().casefold()
 
+
+# ---------------------------------------------------------------------------
+# Reading files
+# ---------------------------------------------------------------------------
+
+def _col(name, dtype="string", **kw) -> ColumnSpec:
+    return ColumnSpec(name=name, dtype=dtype, spec_ref="INPUT-SPEC", **kw)
+
+
+def _optional(name, dtype="number", **kw) -> ColumnSpec:
+    if dtype == "number":
+        kw.setdefault("not_negative", True)
+    return _col(name, dtype, required=False, **kw)
+
+
+ORDER_COLS = [
+    _optional("units_ordered"), _optional("unit_price", description="wholesale price"),
+    _optional("unit_margin", allow_blank=True), _optional("unit_cost", allow_blank=True),
+    _optional("case_size", allow_blank=True),
+]
+SHIP_COLS = [_optional("ship_date", "date"), _optional("units_shipped")]
+KEY_COLS = [_col("retailer", required=True), _col("sku", "identifier", required=True)]
+SPECS = {
+    "input": [*KEY_COLS, _optional("order_id", "identifier", allow_blank=True), *ORDER_COLS, *SHIP_COLS],
+    "orders": [_col("order_id", "identifier", required=True), *KEY_COLS, *ORDER_COLS],
+    "shipments": [_col("order_id", "identifier", required=True), _col("sku", "identifier", required=True), *SHIP_COLS],
+    "fine_terms": [_col("retailer", required=True, unique=True), _col("fine_basis", required=True),
+                   _col("fine_rate", "number", required=True, not_negative=True),
+                   _optional("fill_target", allow_blank=True)],
+    **dict.fromkeys(("chargebacks", "deductions"), [
+        _col("retailer", required=True), _col("reason", required=True, allow_blank=True),
+        _col("amount", "number", required=True), _optional("date", "date", allow_blank=True),
+        _optional("sku", "identifier", allow_blank=True), _optional("order_id", "identifier", allow_blank=True)]),
+}
+
+
+class Files:
+    """The client's files, checked and read. Collects what stops the run and what has to be asked."""
+
+    def __init__(self, config, paths: dict[str, str]):
+        self.config = config
+        self.reads, self.reports, self.rows = {}, {}, {}
+        self.questions: list[str] = []
+        for kind, path in paths.items():
+            read = read_table(path)
+            spec = PreflightSpec(tool=TOOL, version=TOOL_VERSION, columns=list(SPECS[kind]))
+            if kind == "input":
+                # A line needs a key of its own, unless order number and item give it one.
+                mapped = run_preflight(read, spec, config).column_mapping
+                spec.columns.insert(0, _col("line_id", "identifier", required=mapped["order_id"] is None, unique=True))
+            report = run_preflight(read, spec, config)
+            self.reads[kind], self.reports[kind] = read, report
+            if report.passed:
+                self.rows[kind] = [{k: _value(v) for k, v in row.items()}
+                                   for row in to_frame(read, report, spec).to_dict("records")]
+
+    def stop(self, kind: str, category: str, message: str, column: str | None = None):
+        report = self.reports[kind]
+        report.findings.append(Finding(severity="error", category=category, message=message, column=column,
+                                       spec_ref="INPUT-SPEC"))
+        report.status, report.passed = "failed", False
+
+    @property
+    def blocked(self) -> list[str]:
+        return [kind for kind, report in self.reports.items() if not report.passed]
+
+    @property
+    def n_warnings(self) -> int:
+        return sum(r.n_warnings for r in self.reports.values())
+
+
+def _value(v):
+    """A blank cell, number or date is None. A date is its ISO text."""
+    if v is None or v == "" or (isinstance(v, float) and math.isnan(v)):
+        return None
+    if hasattr(v, "strftime"):
+        return None if v != v else v.strftime("%Y-%m-%d")
+    return v
+
+
+def load_lines(files: Files, quantity: str, price_per: str) -> list[dict]:
+    """The client's order lines, as the engine takes them."""
+    if "input" in files.reports:
+        lines = files.rows.get("input", [])
+        kind = "input"
+    else:
+        lines, kind = _match_shipments(files), "orders"
+    if (quantity == "cases" or price_per == "case") and any(not L.get("case_size") for L in lines):
+        files.stop(kind, "missing-case-size", "Quantities or prices are by the case, and 'case_size' is missing on "
+                   "at least one line. Add the units in a case; it is usually in the item master.", "case_size")
+        return []
+    out = []
+    for L in lines:
+        line = {"partner": L["retailer"] or "(unspecified)", "item": L["sku"], "order_id": L.get("order_id"),
+                **{k: L.get(k) for k in ("ship_date", "units_ordered", "units_shipped", "unit_price", "unit_margin",
+                                         "unit_cost", "case_size")}}
+        if quantity == "cases":
+            for k in ("units_ordered", "units_shipped"):
+                line[k] = None if line[k] is None else line[k] * line["case_size"]
+        if price_per == "case":
+            for k in ("unit_price", "unit_margin", "unit_cost"):
+                line[k] = None if line[k] is None else line[k] / line["case_size"]
+        out.append(line)
+    return out
+
+
+def _match_shipments(files: Files) -> list[dict]:
+    """Order lines with what shipped against them. Several shipments of a line are added up."""
+    shipped: dict[tuple, dict] = {}
+    for s in files.rows.get("shipments", []):
+        key = (s["order_id"], s["sku"])
+        if key in shipped:
+            have = shipped[key]
+            both = (have.get("units_shipped"), s.get("units_shipped"))
+            have["units_shipped"] = None if None in both else sum(both)
+            have["ship_date"] = max(filter(None, (have.get("ship_date"), s.get("ship_date"))), default=None)
+        else:
+            shipped[key] = dict(s)
+
+    ordered: dict[tuple, dict] = {}
+    for o in files.rows.get("orders", []):
+        key = (o["order_id"], o["sku"])
+        if key not in ordered:
+            ordered[key] = dict(o)
+            continue
+        have = ordered[key]
+        if any(have.get(k) != o.get(k) for k in ("retailer", "unit_price", "unit_margin", "unit_cost", "case_size")):
+            files.stop("orders", "conflicting-lines", f"Order {key[0]} lists item {key[1]} more than once, with "
+                       "different prices or details. Say which is right.")
+            return []
+        both = (have.get("units_ordered"), o.get("units_ordered"))
+        have["units_ordered"] = None if None in both else sum(both)
+
+    if "shipments" in files.rows:
+        lost = [k for k in ordered if k not in shipped]
+        if lost:
+            files.questions.append(
+                f"{len(lost):,} of {len(ordered):,} order lines have no matching shipment (first: order {lost[0][0]}, "
+                f"item {lost[0][1]}). Did they ship nothing, or are they missing from the shipment file? They are "
+                "not priced until that is settled.")
+        extra = [k for k in shipped if k not in ordered]
+        if extra:
+            files.questions.append(
+                f"{len(extra):,} shipped lines have no matching order (first: order {extra[0][0]}, item {extra[0][1]}). "
+                "They are left out.")
+    return [{**o, **{k: shipped.get(key, {}).get(k) for k in ("ship_date", "units_shipped")}}
+            for key, o in ordered.items()]
+
+
+def load_terms(files: Files, partners: set[str]) -> dict[str, tuple] | None:
+    if "fine_terms" not in files.rows:
+        return None
+    terms = {}
+    for r in files.rows["fine_terms"]:
+        name, basis, rate, target = r["retailer"], r["fine_basis"], r["fine_rate"], r.get("fill_target")
+        if basis not in costs.FINE_NEEDS:
+            files.stop("fine_terms", "unknown-fine-basis", f"{name}: fine_basis {basis!r} is not one of "
+                       f"{', '.join(sorted(costs.FINE_NEEDS))}.", "fine_basis")
+        elif rate is None or (basis != "flat" and rate > 1):
+            files.stop("fine_terms", "fine-rate", f"{name}: fine_rate {rate} has to be a share, such as 0.03 for 3%.", "fine_rate")
+        elif basis in ("po_cogs", "shorted_value") and (target is None or target > 1):
+            files.stop("fine_terms", "fill-target", f"{name}: fill_target {target} has to be a share, such as 0.95 for 95%.", "fill_target")
+        else:
+            terms[name] = (basis, rate, target or 0.0)
+    strangers = sorted(set(terms) - partners)
+    if strangers:
+        files.questions.append(f"The fine terms name {', '.join(strangers)}, which the orders don't. "
+                               "Is a retailer spelled two ways?")
+    return terms
+
+
+def load_taken(files: Files, kind: str) -> list[dict] | None:
+    """Chargebacks or deductions, as the engine takes them."""
+    if kind not in files.rows:
+        return None
+    rows = files.rows[kind]
+    amounts = [r["amount"] for r in rows if r["amount"] is not None]
+    sign = 1
+    if amounts and max(amounts) <= 0 and min(amounts) < 0:
+        sign = -1
+        files.questions.append(f"Every amount in the {kind} file is negative. They are read as money taken.")
+    elif amounts and min(amounts) < 0:
+        files.questions.append(f"Some amounts in the {kind} file are negative. They are read as money given back, "
+                               "and lower the figure.")
+    return [{"partner": r["retailer"] or "(unspecified)", "order_id": r.get("order_id"), "item": r.get("sku"),
+             "month": r["date"][:7] if r.get("date") else None, "reason": _norm(r["reason"] or ""),
+             "amount": None if r["amount"] is None else r["amount"] * sign} for r in rows]
+
+
+def price_taken(files: Files, kind: str, lines: list[dict]) -> dict:
+    rows = load_taken(files, kind)
+    declared = (files.config.raw.get("short_ship_reasons") or {}).get(kind)
+    reasons = {_norm(r) for r in declared} if declared else costs.SHORT_SHIP
+    if rows and not declared and not any(r["reason"] in reasons for r in rows):
+        found = sorted({r["reason"] or "(blank)" for r in rows})
+        files.questions.append(f"Which reason codes in the {kind} file mean shipped short? It uses: "
+                               f"{', '.join(found[:12])}{' and more' if len(found) > 12 else ''}.")
+        return costs.unpriced(kind, [costs.gap("reasons")])
+    if kind == costs.CHARGEBACKS:
+        return costs.chargebacks(rows, reasons)
+    return costs.deductions(rows, costs.order_values(lines), reasons)
+
+
+# ---------------------------------------------------------------------------
+# The one-page report
+# ---------------------------------------------------------------------------
 
 def _fmt_dollars(v):
-    return "—" if v is None else f"${v:,.0f}"
+    return NOT_PRICED if v is None else f"${v:,.0f}"
 
 
-def _deliverable_html(config, summary, retailers, basis, window_label, limitations,
-                      provenance: Provenance, *, draft: bool) -> str:
+def _names(dimensions) -> str:
+    names = [LABELS[d].lower() for d in dimensions]
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+
+
+def _missing(result: dict) -> str:
+    """What a cost still needs, in a sentence or two."""
+    needs: dict[tuple, list] = {}
+    for g in result["gaps"]:
+        needs.setdefault((g["missing"], g["source"]), []).append(g["partner"])
+    out = []
+    for (missing, source), partners in needs.items():
+        who = sorted(p for p in partners if p)
+        shown = f" for {', '.join(who[:4])}{f' and {len(who) - 4} more' if len(who) > 4 else ''}" if who else ""
+        out.append(f"Needs {missing}{shown}. Usual source: {source}.")
+    return " ".join(out)
+
+
+def _counted(result: dict) -> str:
+    if "rows_read" not in result:
+        return ""
+    return f"Counted {result['rows_counted']:,} short-ship rows of {result['rows_read']:,} in the file."
+
+
+def _headline(total: dict) -> tuple[str, str]:
+    n = len(total["priced"])
+    left = []
+    if total["partly"]:
+        left.append(f"{_names(total['partly']).capitalize()}: priced for only part of the orders.")
+    if total["unpriced"]:
+        left.append(f"Not in this figure: {_names(total['unpriced'])}.")
+    head = f"{_fmt_dollars(total['amount'])}, " + (
+        "all four costs priced" if n == 4 else f"with {n} of 4 costs fully priced")
+    return head, " ".join(left)
+
+
+def _deliverable_html(config, results, total, margin, units, retailers, items, basis, window_label, questions,
+                      limitations, provenance: Provenance, *, draft: bool) -> str:
     esc = html.escape
-    draft_class = " ll-draft" if draft else ""
     basis_word = FORGONE_BASES[basis]
-    rows = "".join(
-        f"<tr><td>{esc(r['retailer'])}</td><td class=num>{r['units_ordered']:,}</td>"
-        f"<td class=num>{r['units_shipped']:,}</td><td class=num>{r['fill_rate_pct']:.2f}%</td>"
-        f"<td class=num>{_fmt_dollars(r['forgone'])}</td></tr>"
-        for r in retailers
-    )
+    head, left_out = _headline(total)
+    forgone = results[costs.FORGONE]["total_cost"]
+
+    def cost_row(name, result, note=""):
+        state = "" if result["status"] == "priced" else " class=ll-gap"
+        amount = _fmt_dollars(result["total_cost"]) + (" (part)" if result["status"] == "partly" else "")
+        text = " ".join(filter(None, (note, _counted(result), _missing(result))))
+        return f"<tr{state}><td>{esc(name)}</td><td class=num>{amount}</td><td>{esc(text)}</td></tr>"
+
+    four = "".join(cost_row(LABELS[d], r, f"At {basis_word}." if d == costs.FORGONE else "") for d, r in results.items())
+    if basis == "revenue":
+        four += cost_row("Margin on forgone sales", margin, "Part of forgone sales, so not added to the total.")
+
+    def more(n, what):
+        return f"<p class=ll-more>{n - ON_PAGE:,} more {what} in the CSV.</p>" if n > ON_PAGE else ""
+
+    by_retailer = "".join(
+        f"<tr><td>{esc(r['retailer'])}</td><td class=num>{'' if r['fill_rate_pct'] == '' else format(r['fill_rate_pct'], '.2f') + '%'}</td>"
+        + "".join(f"<td class=num>{_fmt_dollars(r[d])}</td>" for d in results) + "</tr>" for r in retailers[:ON_PAGE])
+    by_item = "".join(f"<tr><td>{esc(i)}</td><td class=num>{_fmt_dollars(v)}</td></tr>" for i, v in items[:ON_PAGE])
+    items_table = f"""<section class=ll-section>
+  <h2 class=ll-h2>Largest items</h2>
+  <table class=ll-table><thead><tr><th>Item</th><th class=num>Priced so far</th></tr></thead><tbody>{by_item}</tbody></table>
+  {more(len(items), "items")}
+</section>""" if items else ""
+    asks = f"""<section class=ll-section>
+  <h2 class=ll-h2>Questions to settle</h2>
+  <ul class=ll-limitations>{"".join(f"<li>{esc(q)}</li>" for q in questions)}</ul>
+</section>""" if questions else ""
     lim = "".join(f"<li>{esc(x)}</li>" for x in limitations)
     return f"""<!doctype html><html lang=en><head><meta charset=utf-8>
 <meta name=viewport content="width=device-width, initial-scale=1">
-<title>Short-Ship Cost Summary — {esc(config.client_name)}</title><style>{_css(draft)}</style></head>
-<body class="{draft_class.strip()}"><main class=ll-page>
+<title>Short-Ship Cost Summary: {esc(config.client_name)}</title><style>{_css(draft)}</style></head>
+<body class="{'ll-draft' if draft else ''}"><main class=ll-page>
 <header class=ll-header>
   <div class=ll-eyebrow>Lailara LLC · Short-Ship Cost</div>
   <h1 class=ll-title>Short-Ship Cost Summary</h1>
@@ -141,17 +388,24 @@ def _deliverable_html(config, summary, retailers, basis, window_label, limitatio
   </div>
 </header>
 <section class=ll-banner>
-  <div class=ll-score>{_fmt_dollars(summary['total_forgone'])} forgone ({esc(basis_word)})</div>
-  <div>{summary['fill_rate_pct']:.2f}% fill rate · {summary['total_shorted_units']:,} units short
-       across {summary['n_lines']:,} order lines</div>
-  <div class=ll-basis>Basis: forgone value at <strong>{esc(basis_word)}</strong>
-       (shorted units × unit {basis}) · Window: {esc(window_label)}</div>
+  <div class=ll-score>{esc(head)}</div>
+  {f"<div>{esc(left_out)}</div>" if left_out else ""}
+  {f"<div>{_fmt_dollars(forgone)} forgone ({esc(basis_word)})</div>" if forgone is not None else ""}
+  {f"<div>{units['fill'] * 100:.2f}% fill rate by units · {units['short']:,.0f} units short</div>" if units["ordered"] else ""}
+  <div class=ll-basis>Basis: forgone value at <strong>{esc(basis_word)}</strong> · Window: {esc(window_label)}</div>
+</section>
+<section class=ll-section>
+  <h2 class=ll-h2>The four costs</h2>
+  <table class=ll-table><thead><tr><th>Cost</th><th class=num>Amount</th><th>What it rests on</th></tr></thead><tbody>{four}</tbody></table>
 </section>
 <section class=ll-section>
   <h2 class=ll-h2>By retailer</h2>
-  <table class=ll-table><thead><tr><th>Retailer</th><th>Ordered</th><th>Shipped</th>
-  <th>Fill rate</th><th>Forgone ({esc(basis_word)})</th></tr></thead><tbody>{rows}</tbody></table>
+  <div class=ll-scroll><table class=ll-table><thead><tr><th>Retailer</th><th class=num>Fill rate</th>
+  {"".join(f"<th class=num>{LABELS[d]}</th>" for d in results)}</tr></thead><tbody>{by_retailer}</tbody></table></div>
+  {more(len(retailers), "retailers")}
 </section>
+{items_table}
+{asks}
 <section class=ll-section>
   <h2 class=ll-h2>Data limitations</h2>
   <ul class=ll-limitations>{lim}</ul>
@@ -187,6 +441,8 @@ margin:0 0 12px;padding-bottom:6px;border-bottom:1px solid {P.LL_GRIDLINE}}}
 .ll-table th{{text-align:left;background:{P.LL_CHICAGO};color:#fff;padding:8px 12px}}
 .ll-table td{{padding:8px 12px;border-bottom:1px solid {P.LL_GRIDLINE}}}
 .ll-limitations{{margin:0;padding-left:20px}}.ll-limitations li{{margin-bottom:6px}}
+.ll-table td{{vertical-align:top}}.ll-table th.num{{text-align:right}}.ll-gap td{{color:{P.LL_TEXT_SEC}}}
+.ll-scroll{{overflow-x:auto}}.ll-more{{font-size:13px;color:{P.LL_TEXT_SEC};margin:8px 0 0}}
 .num{{text-align:right;font-variant-numeric:tabular-nums}}
 .ll-provenance{{margin-top:40px;background:{P.LL_CARD_BG};color:{P.LL_CARD_TEXT};
 padding:20px 24px;border-radius:2px;font-size:13px}}
@@ -198,58 +454,179 @@ padding:20px 24px;border-radius:2px;font-size:13px}}
 .ll-prov-inputs td{{padding:4px 8px;border-bottom:1px solid rgba(255,255,255,.08);color:{P.LL_CARD_SUBTITLE}}}
 .ll-prov-brand{{margin-top:12px;font-family:var(--s);color:{P.LL_CARD_MUTED}}}
 {draft_css}
-@media print{{body{{background:#fff}}}}
+@page{{size:letter;margin:.45in}}
+@media print{{
+*{{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+body{{background:#fff;font-size:9.5px;line-height:1.35}}
+.ll-page{{padding:0;max-width:none}}
+.ll-header{{padding-bottom:6px;margin-bottom:8px}}
+.ll-title{{font-size:20px;margin:2px 0 6px}}
+.ll-client{{grid-template-columns:repeat(4,1fr);font-size:9.5px}}
+.ll-eyebrow,.ll-k,.ll-basis,.ll-more{{font-size:8px}}.ll-more{{margin:2px 0 0}}
+.ll-banner{{padding:8px 12px;margin-bottom:8px}}.ll-score{{font-size:15px}}
+.ll-section{{margin-bottom:8px;break-inside:avoid}}
+.ll-h2{{font-size:12px;margin-bottom:3px;padding-bottom:2px}}
+.ll-table{{font-size:9px}}.ll-table th,.ll-table td{{padding:2px 6px}}
+.ll-limitations li{{margin-bottom:1px}}
+.ll-provenance{{margin-top:8px;padding:6px 10px;font-size:8px;break-inside:avoid}}
+.ll-prov-title{{font-size:10px;margin-bottom:2px}}.ll-provenance div{{margin-bottom:0}}
+.ll-prov-inputs{{margin-top:2px}}.ll-prov-inputs th,.ll-prov-inputs td{{padding:1px 4px}}
+.ll-prov-brand{{margin-top:2px}}
+}}
 """
 
 
-def run(config_path: str, input_path: str, out_dir: str, *, final: bool = False) -> dict:
+# ---------------------------------------------------------------------------
+# The run
+# ---------------------------------------------------------------------------
+
+def _out_dir(out_dir: str) -> Path:
+    out = Path(out_dir).resolve()
+    if out == WEB or WEB in out.parents:
+        raise ConfigError([f"refusing to write to {out}: everything under web/ is published. Use client-output/"])
+    return out
+
+
+def _window(lines: list[dict]) -> str:
+    days = sorted(L["ship_date"] for L in lines if L["ship_date"])
+    if not days:
+        return "no ship dates in the files"
+    from datetime import date
+    first, last = (date.fromisoformat(d).strftime("%b %d, %Y") for d in (days[0], days[-1]))
+    return f"ship dates {first} to {last}"
+
+
+def _retailer_rows(lines: list[dict], results: dict) -> list[dict]:
+    partners = {L["partner"] for L in lines} | {r["retailer"] for res in results.values() for r in res["by_retailer"]}
+    rows = []
+    for p in partners:
+        u = costs.units([L for L in lines if L["partner"] == p])
+        known = bool(u["ordered"])
+        rows.append({"retailer": p,
+                     "units_ordered": round(u["ordered"]) if known else "",
+                     "units_shipped": round(u["shipped"]) if known else "",
+                     "shorted_units": round(u["short"]) if known else "",
+                     "fill_rate_pct": round(u["fill"] * 100, 2) if known else "",
+                     **{d: costs.cost_for(res, p) for d, res in results.items()}})
+    rows.sort(key=lambda r: ([-(r[d] or 0) for d in results], r["retailer"]))
+    return rows
+
+
+def _write_csv(path: Path, header: list[str], rows: list[dict]) -> str:
+    with open(path, "w", newline="", encoding="utf-8") as fh:
+        w = _csv.DictWriter(fh, fieldnames=header)
+        w.writeheader()
+        w.writerows(rows)
+    return str(path)
+
+
+def _money(v):
+    return NOT_PRICED.lower() if v is None else f"{v:.2f}"
+
+
+def run(config_path: str, input_path: str | None, out_dir: str, *, orders: str | None = None,
+        shipments: str | None = None, fine_terms: str | None = None, chargebacks: str | None = None,
+        deductions: str | None = None, final: bool = False) -> dict:
+    out = _out_dir(out_dir)
     config = load_config(config_path)
     basis = resolve_forgone_basis(config)
-    read = read_table(input_path)
-    spec = _ledger_spec(basis)
-    report = run_preflight(read, spec, config)
-    out = Path(out_dir); out.mkdir(parents=True, exist_ok=True)
+    quantity, price_per = resolve_quantities(config)
+    if input_path and (orders or shipments):
+        raise ConfigError(["give one file with --input, or two with --orders and --shipments, not both"])
+    if shipments and not orders:
+        raise ConfigError(["--shipments needs --orders: a shipment alone doesn't say what was ordered"])
+    paths = {"input": input_path, "orders": orders, "shipments": shipments, "fine_terms": fine_terms,
+             "chargebacks": chargebacks, "deductions": deductions}
+    paths = {k: v for k, v in paths.items() if v}
+    if not paths:
+        raise ConfigError(["no files given"])
+
+    files = Files(config, paths)
+    results = {}
+    if not files.blocked:
+        lines = load_lines(files, quantity, price_per)
+        terms = load_terms(files, {L["partner"] for L in lines})
+        if not files.blocked:
+            results = {
+                costs.FORGONE: costs.forgone_sales(lines, basis=basis, round_lines=True),
+                costs.FINES: costs.compliance_fines(lines, terms),
+                costs.CHARGEBACKS: price_taken(files, costs.CHARGEBACKS, lines),
+                costs.DEDUCTIONS: price_taken(files, costs.DEDUCTIONS, lines),
+            }
+            taken = [d for d in (costs.CHARGEBACKS, costs.DEDUCTIONS) if results[d]["total_cost"]]
+            if results[costs.FINES]["total_cost"] and taken:
+                files.questions.append(f"Are the fines collected through the {_names(taken)}? The fines here are worked "
+                                       "out from the terms. If they are the same money, the total counts them twice.")
+            if all(r["status"] == "unpriced" for r in results.values()):
+                first = next(iter(files.reports))
+                for column in [c for c in ("units_ordered", "units_shipped", "unit_margin" if basis == "margin" else "unit_price")
+                               if not any(L.get(c) is not None for L in lines)] or ["short_ship_reasons"]:
+                    files.stop(first, "nothing-to-price", f"None of the four costs can be priced from these files. "
+                               f"Missing: {column}.", column)
+
+    out.mkdir(parents=True, exist_ok=True)
+    status = next((r.status for r in files.reports.values() if r.status == "failed"),
+                  "warnings" if files.n_warnings else "clean")
     provenance = build_provenance(
-        tool=TOOL, tool_version=TOOL_VERSION, inputs=[read], config=config,
-        validation_status=validation_status_label(report.status, report.n_warnings),
+        tool=TOOL, tool_version=TOOL_VERSION, inputs=list(files.reads.values()), config=config,
+        validation_status=validation_status_label(status, files.n_warnings),
         extra={"Forgone basis": FORGONE_BASES[basis]})
-    if not report.passed:
-        paths = write_report(report, config, str(out), provenance=provenance, draft=not final,
-                             basename="data-readiness-report", title="Short-Ship Data Readiness Report")
-        return {"status": "blocked", "readiness_report": paths["html"]}
+    if files.blocked:
+        written = [write_report(files.reports[kind], config, str(out), provenance=provenance, draft=not final,
+                                basename="data-readiness-report" + ("" if i == 0 else f"-{kind.replace('_', '-')}"),
+                                title="Short-Ship Data Readiness Report")["html"]
+                   for i, kind in enumerate(files.blocked)]
+        return {"status": "blocked", "readiness_report": written[0], "readiness_reports": written}
 
-    frame = to_frame(read, report, spec)
-    summary, retailers = compute_shortship(frame, basis)
-    first, last = frame["ship_date"].min(), frame["ship_date"].max()
-    window_label = f"ship dates {first.strftime('%b %d, %Y')} to {last.strftime('%b %d, %Y')}"
-
-    limitations = [f.message for f in report.findings if f.severity == "warning"]
+    total, units = costs.total(results), costs.units(lines)
+    margin = costs.forgone_sales(lines, basis="margin", round_lines=True) if lines else costs.unpriced(
+        costs.FORGONE, [costs.gap("unit_margin")])
+    retailers = _retailer_rows(lines, results)
+    items = [(NO_ITEM if i == costs.NO_ITEM else i, v) for i, v in costs.by_item(results)]
+    limitations = [f.message for r in files.reports.values() for f in r.findings if f.severity == "warning"]
     if not limitations:
-        limitations.append("No warnings — the shipment ledger passed preflight cleanly.")
+        limitations.append("No warnings. The files passed every check.")
 
-    csv_path = out / "short-ship-by-retailer.csv"
-    with open(csv_path, "w", newline="", encoding="utf-8") as fh:
-        w = _csv.DictWriter(fh, fieldnames=list(retailers[0].keys()) if retailers else ["retailer"])
-        w.writeheader(); w.writerows(retailers)
-    html_path = out / "short-ship-cost-summary.html"
-    html_path.write_text(_deliverable_html(config, summary, retailers, basis, window_label,
-                                            limitations, provenance, draft=not final), encoding="utf-8")
-    return {"status": "ok", **summary, "report": str(html_path), "csv": str(csv_path),
-            "n_warnings": report.n_warnings}
+    by_retailer = _write_csv(out / "short-ship-by-retailer.csv",
+                             ["retailer", "units_ordered", "units_shipped", "shorted_units", "fill_rate_pct", *results],
+                             [{**r, **{d: _money(r[d]) for d in results}} for r in retailers])
+    detail = _write_csv(out / "short-ship-detail.csv", ["cost", "retailer", "item", "month", "amount"], [
+        {"cost": LABELS[r["dimension"]], "retailer": r["partner"], "item": NO_ITEM if r["item"] == costs.NO_ITEM else r["item"],
+         "month": r["month"] or NO_MONTH, "amount": f"{r['cost']:.2f}"} for r in costs.detail(results)])
+    report = out / "short-ship-cost-summary.html"
+    report.write_text(_deliverable_html(config, results, total, margin, units, retailers, items, basis, _window(lines),
+                                        files.questions, limitations, provenance, draft=not final), encoding="utf-8")
+    forgone = results[costs.FORGONE]["total_cost"]
+    return {"status": "ok", "basis": basis, "n_lines": len(lines),
+            "total_forgone": None if forgone is None else round(forgone, 2),
+            "total_shorted_units": round(units["short"]) if units["ordered"] else None,
+            "fill_rate_pct": round(units["fill"] * 100, 2) if units["ordered"] else None,
+            "total": round(total["amount"], 2), "priced": total["priced"], "partly": total["partly"],
+            "unpriced": total["unpriced"], "costs": {d: r["total_cost"] for d, r in results.items()},
+            "questions": files.questions, "n_warnings": files.n_warnings,
+            "report": str(report), "csv": by_retailer, "detail_csv": detail}
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="short-ship-cost client mode")
-    ap.add_argument("--config", required=True); ap.add_argument("--input", required=True)
-    ap.add_argument("--out", default="client-output"); ap.add_argument("--final", action="store_true")
+    ap.add_argument("--config", required=True)
+    ap.add_argument("--input", help="orders and shipments in one file")
+    for name in ("orders", "shipments", "fine-terms", "chargebacks", "deductions"):
+        ap.add_argument(f"--{name}")
+    ap.add_argument("--out", default="client-output")
+    ap.add_argument("--final", action="store_true")
     args = ap.parse_args(argv)
-    result = run(args.config, args.input, args.out, final=args.final)
+    result = run(args.config, args.input, args.out, orders=args.orders, shipments=args.shipments,
+                 fine_terms=args.fine_terms, chargebacks=args.chargebacks, deductions=args.deductions, final=args.final)
     if result["status"] == "blocked":
-        print(f"BLOCKED — data not ready. See {result['readiness_report']}")
+        print("Stopped: the data isn't ready. See:")
+        print("\n".join(f"  {p}" for p in result["readiness_reports"]))
         return 3
-    print(f"{_fmt_dollars(result['total_forgone'])} forgone ({FORGONE_BASES[result['basis']]}) · "
-          f"{result['fill_rate_pct']:.2f}% fill across {result['n_lines']:,} lines")
-    print(f"report -> {result['report']}\ncsv    -> {result['csv']}")
+    head, left_out = _headline({"amount": result["total"], **{k: result[k] for k in ("priced", "partly", "unpriced")}})
+    print(f"{head}. {left_out}".strip())
+    for q in result["questions"]:
+        print(f"Question: {q}")
+    print(f"report -> {result['report']}\ncsv    -> {result['csv']}\ndetail -> {result['detail_csv']}")
     return 0
 
 

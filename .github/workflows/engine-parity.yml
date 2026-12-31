@@ -41,6 +41,55 @@ jobs:
       - name: The committed expected output is main's
         run: cmp expected_small.json tests/fixtures/expected_small.json
 
+  page:
+    # The report prints on one page, for the made-up client and for a crowded one.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        env:
+          LAILARA_ENGAGEMENT_TOKEN: ${{ secrets.LAILARA_ENGAGEMENT_TOKEN }}
+        run: |
+          pip install -r requirements.txt
+          pip install "lailara_engagement @ git+https://x-access-token:${LAILARA_ENGAGEMENT_TOKEN}@github.com/lailarallc/lailara-engagement.git@v0.2.3#subdirectory=lib"
+          sudo apt-get install -y -q poppler-utils
+      - name: Print and photograph the reports
+        run: |
+          F=tests/fixtures/made_up_client
+          python client_mode.py --config $F/engagement.demo.yml --orders $F/orders.csv --shipments $F/shipments.csv --deductions $F/deductions.csv --out page/quellwood
+          python - <<'PY'
+          from pathlib import Path
+          d = Path("page/files"); d.mkdir(parents=True)
+          names = [f"Retail partner number {i}" for i in range(1, 13)]
+          (d / "ledger.csv").write_text("order_id,retailer,sku,ship_date,units_ordered,units_shipped,unit_price,unit_cost,case_size\n" + "".join(
+              f"P{i},{n},ITEM-{i:03d},2026-03-{i:02d},{1000*i},{900*i},12.5,8,12\n" for i, n in enumerate(names, 1)))
+          (d / "terms.csv").write_text("retailer,fine_basis,fine_rate,fill_target\n" + "".join(f"{n},shorted_value,0.03,0.95\n" for n in names[:5]))
+          for k in ("chargebacks", "deductions"):
+              (d / f"{k}.csv").write_text("retailer,reason,amount,date\n" + "".join(f"{n},short_ship,{i*111.11:.2f},2026-04-01\n" for i, n in enumerate(names, 1)))
+          PY
+          sed 's/quantities_in: .*/quantities_in: "units"/; s/prices_per: .*/prices_per: "unit"/; /^short_ship_reasons/,$d' $F/engagement.demo.yml > page/files/engagement.demo.yml
+          D=page/files
+          python client_mode.py --config $D/engagement.demo.yml --input $D/ledger.csv --fine-terms $D/terms.csv --chargebacks $D/chargebacks.csv --deductions $D/deductions.csv --out page/crowded
+          for r in quellwood crowded; do
+            u="file://$PWD/page/$r/short-ship-cost-summary.html"
+            google-chrome --headless --no-sandbox --no-pdf-header-footer --print-to-pdf=page/$r.pdf "$u"
+            google-chrome --headless --no-sandbox --hide-scrollbars --window-size=1440,1700 --screenshot=page/$r-1440.png "$u"
+            pdftoppm -r 80 -png page/$r.pdf page/$r-print
+            pdfinfo page/$r.pdf | grep Pages
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: page
+          path: page
+      - name: One page each
+        run: |
+          for r in quellwood crowded; do pdfinfo page/$r.pdf | grep -qE "Pages: +1$" || { echo "::error::$r prints on more than one page"; exit 1; }; done
+
   platform:
     runs-on: ubuntu-latest
     timeout-minutes: 30

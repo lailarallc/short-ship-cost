@@ -37,6 +37,7 @@ SOURCES = {
     "chargebacks": ("the chargeback list with reasons", "the retailer portal or accounts receivable"),
     "deductions": ("the deduction list with reasons", "remittance advices or accounts receivable"),
     "amount": ("the amount on every row", "the file the row came from"),
+    "reasons": ("which reason codes mean shipped short", "your deductions team or the retailer's code list"),
 }
 
 # How a retailer works out a fine, and what each way needs besides units and price.
@@ -141,6 +142,8 @@ def _month(line: dict) -> str | None:
 
 
 def units(lines: list[dict]) -> dict:
+    """Units ordered, shipped and short, on the lines that say both."""
+    lines = [L for L in lines if not _lacks(L, ("units_ordered", "units_shipped"))]
     ordered = fsum(L["units_ordered"] for L in lines)
     shipped = fsum(L["units_shipped"] for L in lines)
     return {"ordered": ordered, "shipped": shipped, "short": fsum(_short(L) for L in lines),
@@ -153,6 +156,12 @@ def sales(lines: list[dict]) -> dict:
     shipped = fsum(L["units_shipped"] * L["unit_price"] for L in lines)
     return {"demand": demand, "shipped": shipped, "fill": shipped / demand if demand else 0,
             "orders": len({L["order_id"] for L in lines}), "lines": len(lines)}
+
+
+def order_values(lines: list[dict]) -> list[tuple]:
+    """What each item is worth on its order: [(order_id, item, ordered value)]."""
+    return [(L["order_id"], L["item"], L["units_ordered"] * L["unit_price"]) for L in lines
+            if not _lacks(L, ("order_id", "units_ordered", "unit_price"))]
 
 
 def sales_by_month(lines: list[dict]) -> dict[str, dict]:
@@ -324,6 +333,15 @@ def cost_for(result: dict, partner: str) -> float | None:
     if partner not in found and partner in {g["partner"] for g in result["gaps"]}:
         return None
     return found.get(partner, 0.0)
+
+
+def by_item(results: dict[str, dict]) -> list[tuple[str, float]]:
+    """Every priced dollar by item, largest first."""
+    out = defaultdict(float)
+    for result in results.values():
+        for r in result["by_sku"]:
+            out[r["sku"]] += r["cost"]
+    return sorted(out.items(), key=lambda x: -x[1])
 
 
 def detail(results: dict[str, dict]) -> list[dict]:
