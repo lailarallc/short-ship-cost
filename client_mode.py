@@ -102,29 +102,29 @@ def _col(name, dtype="string", **kw) -> ColumnSpec:
 
 
 def _optional(name, dtype="number", **kw) -> ColumnSpec:
+    """A column a file may lack, or leave blank for some rows. The engine names what a blank leaves unpriced."""
     if dtype == "number":
         kw.setdefault("not_negative", True)
-    return _col(name, dtype, required=False, **kw)
+    return _col(name, dtype, required=False, allow_blank=True, **kw)
 
 
 ORDER_COLS = [
     _optional("units_ordered"), _optional("unit_price", description="wholesale price"),
-    _optional("unit_margin", allow_blank=True), _optional("unit_cost", allow_blank=True),
-    _optional("case_size", allow_blank=True),
+    _optional("unit_margin"), _optional("unit_cost"), _optional("case_size"),
 ]
 SHIP_COLS = [_optional("ship_date", "date"), _optional("units_shipped")]
 KEY_COLS = [_col("retailer", required=True), _col("sku", "identifier", required=True)]
 SPECS = {
-    "input": [*KEY_COLS, _optional("order_id", "identifier", allow_blank=True), *ORDER_COLS, *SHIP_COLS],
+    "input": [*KEY_COLS, _optional("order_id", "identifier"), *ORDER_COLS, *SHIP_COLS],
     "orders": [_col("order_id", "identifier", required=True), *KEY_COLS, *ORDER_COLS],
     "shipments": [_col("order_id", "identifier", required=True), _col("sku", "identifier", required=True), *SHIP_COLS],
-    "fine_terms": [_col("retailer", required=True, unique=True), _col("fine_basis", required=True),
-                   _col("fine_rate", "number", required=True, not_negative=True),
-                   _optional("fill_target", allow_blank=True)],
+    "fine_terms": [_col("retailer", required=True, unique=True), _col("fine_basis", required=True, allow_blank=True),
+                   _col("fine_rate", "number", required=True, allow_blank=True, not_negative=True),
+                   _optional("fill_target")],
     **dict.fromkeys(("chargebacks", "deductions"), [
         _col("retailer", required=True), _col("reason", required=True, allow_blank=True),
-        _col("amount", "number", required=True), _optional("date", "date", allow_blank=True),
-        _optional("sku", "identifier", allow_blank=True), _optional("order_id", "identifier", allow_blank=True)]),
+        _col("amount", "number", required=True, allow_blank=True), _optional("date", "date"),
+        _optional("sku", "identifier"), _optional("order_id", "identifier")]),
 }
 
 
@@ -176,18 +176,19 @@ def load_lines(files: Files, quantity: str, price_per: str) -> list[dict]:
     """The client's order lines, as the engine takes them."""
     if "input" in files.reports:
         lines = files.rows.get("input", [])
-        kind = "input"
+        _question_repeats(files, lines)
     else:
-        lines, kind = _match_shipments(files), "orders"
-    if (quantity == "cases" or price_per == "case") and any(not L.get("case_size") for L in lines):
-        files.stop(kind, "missing-case-size", "Quantities or prices are by the case, and 'case_size' is missing on "
-                   "at least one line. Add the units in a case; it is usually in the item master.", "case_size")
-        return []
+        lines = _match_shipments(files)
     out = []
     for L in lines:
-        line = {"partner": L["retailer"] or "(unspecified)", "item": L["sku"], "order_id": L.get("order_id"),
+        line = {"partner": L["retailer"] or "(unspecified)", "item": L["sku"] or costs.NO_ITEM,
+                "order_id": L.get("order_id"), "lacks": L.get("lacks"),
                 **{k: L.get(k) for k in ("ship_date", "units_ordered", "units_shipped", "unit_price", "unit_margin",
                                          "unit_cost", "case_size")}}
+        if "case" in (quantity[:4], price_per) and not line["case_size"]:
+            line["lacks"] = ("case_size",)
+            out.append(line)
+            continue
         if quantity == "cases":
             for k in ("units_ordered", "units_shipped"):
                 line[k] = None if line[k] is None else line[k] * line["case_size"]
@@ -198,10 +199,29 @@ def load_lines(files: Files, quantity: str, price_per: str) -> list[dict]:
     return out
 
 
+def _question_repeats(files: Files, lines: list[dict]):
+    """In one file, a repeated order line may be two lines or one shipped in parts. Without a line_id it can't be told."""
+    seen: dict[tuple, list] = {}
+    for L in lines:
+        if not L.get("line_id") and L.get("order_id"):
+            seen.setdefault((L["retailer"], L["order_id"], L["sku"]), []).append(L)
+    repeats = {k: group for k, group in seen.items() if len(group) > 1}
+    for group in repeats.values():
+        for L in group:
+            L["lacks"] = ("repeats",)
+    if repeats:
+        _, order, item = next(iter(repeats))
+        files.questions.append(f"{len(repeats):,} order lines are listed more than once (first: order {order}, item "
+                               f"{item}). Is each row a line of its own, or one line shipped in parts? They are not "
+                               "priced until that is settled.")
+
+
 def _match_shipments(files: Files) -> list[dict]:
     """Order lines with what shipped against them. Several shipments of a line are added up."""
     shipped: dict[tuple, dict] = {}
     for s in files.rows.get("shipments", []):
+        if not s["order_id"] or not s["sku"]:
+            continue
         key = (s["order_id"], s["sku"])
         if key in shipped:
             have = shipped[key]
@@ -212,8 +232,9 @@ def _match_shipments(files: Files) -> list[dict]:
             shipped[key] = dict(s)
 
     ordered: dict[tuple, dict] = {}
-    for o in files.rows.get("orders", []):
-        key = (o["order_id"], o["sku"])
+    for i, o in enumerate(files.rows.get("orders", []), 2):
+        # A blank order number or item matches nothing, so the row stands alone.
+        key = (o["order_id"], o["sku"]) if o["order_id"] and o["sku"] else (f"on row {i}", o["sku"] or "blank")
         if key not in ordered:
             ordered[key] = dict(o)
             continue
@@ -247,12 +268,16 @@ def load_terms(files: Files, partners: set[str]) -> dict[str, tuple] | None:
     terms = {}
     for r in files.rows["fine_terms"]:
         name, basis, rate, target = r["retailer"], r["fine_basis"], r["fine_rate"], r.get("fill_target")
-        if basis not in costs.FINE_NEEDS:
+        needs_target = basis in ("po_cogs", "shorted_value")
+        if not name or basis is None or rate is None or (needs_target and target is None):
+            files.questions.append(f"The fine terms for {name or 'a row with no retailer'} are not filled in. "
+                                   "Its fines are not priced.")
+        elif basis not in costs.FINE_NEEDS:
             files.stop("fine_terms", "unknown-fine-basis", f"{name}: fine_basis {basis!r} is not one of "
                        f"{', '.join(sorted(costs.FINE_NEEDS))}.", "fine_basis")
-        elif rate is None or (basis != "flat" and rate > 1):
+        elif basis != "flat" and rate > 1:
             files.stop("fine_terms", "fine-rate", f"{name}: fine_rate {rate} has to be a share, such as 0.03 for 3%.", "fine_rate")
-        elif basis in ("po_cogs", "shorted_value") and (target is None or target > 1):
+        elif needs_target and target > 1:
             files.stop("fine_terms", "fill-target", f"{name}: fill_target {target} has to be a share, such as 0.95 for 95%.", "fill_target")
         else:
             terms[name] = (basis, rate, target or 0.0)
@@ -284,6 +309,8 @@ def load_taken(files: Files, kind: str) -> list[dict] | None:
 def price_taken(files: Files, kind: str, lines: list[dict]) -> dict:
     rows = load_taken(files, kind)
     declared = (files.config.raw.get("short_ship_reasons") or {}).get(kind)
+    if isinstance(declared, str):
+        declared = [declared]
     reasons = {_norm(r) for r in declared} if declared else costs.SHORT_SHIP
     if rows and not declared and not any(r["reason"] in reasons for r in rows):
         found = sorted({r["reason"] or "(blank)" for r in rows})
@@ -359,9 +386,13 @@ def _deliverable_html(config, results, total, margin, units, retailers, items, b
     def more(n, what):
         return f"<p class=ll-more>{n - ON_PAGE:,} more {what} in the CSV.</p>" if n > ON_PAGE else ""
 
+    def part(r, key):
+        return " (part)" if key in r["part_priced"] else ""
+
     by_retailer = "".join(
-        f"<tr><td>{esc(r['retailer'])}</td><td class=num>{'' if r['fill_rate_pct'] == '' else format(r['fill_rate_pct'], '.2f') + '%'}</td>"
-        + "".join(f"<td class=num>{_fmt_dollars(r[d])}</td>" for d in results) + "</tr>" for r in retailers[:ON_PAGE])
+        f"<tr><td>{esc(r['retailer'])}</td><td class=num>{'' if r['fill_rate_pct'] == '' else format(r['fill_rate_pct'], '.2f') + '%'}{part(r, 'fill_rate')}</td>"
+        + "".join(f"<td class=num>{_fmt_dollars(r[d])}{part(r, d)}</td>" for d in results) + "</tr>" for r in retailers[:ON_PAGE])
+    on_lines = f" · order lines left out: {units['left_out']:,}" if units["left_out"] else ""
     by_item = "".join(f"<tr><td>{esc(i)}</td><td class=num>{_fmt_dollars(v)}</td></tr>" for i, v in items[:ON_PAGE])
     items_table = f"""<section class=ll-section>
   <h2 class=ll-h2>Largest items</h2>
@@ -391,7 +422,7 @@ def _deliverable_html(config, results, total, margin, units, retailers, items, b
   <div class=ll-score>{esc(head)}</div>
   {f"<div>{esc(left_out)}</div>" if left_out else ""}
   {f"<div>{_fmt_dollars(forgone)} forgone ({esc(basis_word)})</div>" if forgone is not None else ""}
-  {f"<div>{units['fill'] * 100:.2f}% fill rate by units · {units['short']:,.0f} units short</div>" if units["ordered"] else ""}
+  {f"<div>{units['fill'] * 100:.2f}% fill rate by units · {units['short']:,.0f} units short{on_lines}</div>" if units["ordered"] else ""}
   <div class=ll-basis>Basis: forgone value at <strong>{esc(basis_word)}</strong> · Window: {esc(window_label)}</div>
 </section>
 <section class=ll-section>
@@ -507,7 +538,9 @@ def _retailer_rows(lines: list[dict], results: dict) -> list[dict]:
                      "units_shipped": round(u["shipped"]) if known else "",
                      "shorted_units": round(u["short"]) if known else "",
                      "fill_rate_pct": round(u["fill"] * 100, 2) if known else "",
-                     **{d: costs.cost_for(res, p) for d, res in results.items()}})
+                     **{d: costs.cost_for(res, p) for d, res in results.items()},
+                     "part_priced": [d for d, res in results.items() if costs.partly_for(res, p)]
+                     + (["fill_rate"] if known and u["left_out"] else [])})
     rows.sort(key=lambda r: ([-(r[d] or 0) for d in results], r["retailer"]))
     return rows
 
@@ -559,10 +592,9 @@ def run(config_path: str, input_path: str | None, out_dir: str, *, orders: str |
                                        "out from the terms. If they are the same money, the total counts them twice.")
             if all(r["status"] == "unpriced" for r in results.values()):
                 first = next(iter(files.reports))
-                for column in [c for c in ("units_ordered", "units_shipped", "unit_margin" if basis == "margin" else "unit_price")
-                               if not any(L.get(c) is not None for L in lines)] or ["short_ship_reasons"]:
-                    files.stop(first, "nothing-to-price", f"None of the four costs can be priced from these files. "
-                               f"Missing: {column}.", column)
+                for need in dict.fromkeys(g["need"] for g in results[costs.FORGONE]["gaps"]):
+                    files.stop(first, "nothing-to-price", "None of the four costs can be priced from these files. "
+                               f"Missing for forgone sales: {need} ({costs.SOURCES[need][0]}).", need)
 
     out.mkdir(parents=True, exist_ok=True)
     status = next((r.status for r in files.reports.values() if r.status == "failed"),
@@ -579,8 +611,7 @@ def run(config_path: str, input_path: str | None, out_dir: str, *, orders: str |
         return {"status": "blocked", "readiness_report": written[0], "readiness_reports": written}
 
     total, units = costs.total(results), costs.units(lines)
-    margin = costs.forgone_sales(lines, basis="margin", round_lines=True) if lines else costs.unpriced(
-        costs.FORGONE, [costs.gap("unit_margin")])
+    margin = costs.forgone_sales(lines, basis="margin", round_lines=True)
     retailers = _retailer_rows(lines, results)
     items = [(NO_ITEM if i == costs.NO_ITEM else i, v) for i, v in costs.by_item(results)]
     limitations = [f.message for r in files.reports.values() for f in r.findings if f.severity == "warning"]
@@ -588,8 +619,9 @@ def run(config_path: str, input_path: str | None, out_dir: str, *, orders: str |
         limitations.append("No warnings. The files passed every check.")
 
     by_retailer = _write_csv(out / "short-ship-by-retailer.csv",
-                             ["retailer", "units_ordered", "units_shipped", "shorted_units", "fill_rate_pct", *results],
-                             [{**r, **{d: _money(r[d]) for d in results}} for r in retailers])
+                             ["retailer", "units_ordered", "units_shipped", "shorted_units", "fill_rate_pct", *results, "part_priced"],
+                             [{**r, **{d: _money(r[d]) for d in results}, "part_priced": "; ".join(r["part_priced"])}
+                              for r in retailers])
     detail = _write_csv(out / "short-ship-detail.csv", ["cost", "retailer", "item", "month", "amount"], [
         {"cost": LABELS[r["dimension"]], "retailer": r["partner"], "item": NO_ITEM if r["item"] == costs.NO_ITEM else r["item"],
          "month": r["month"] or NO_MONTH, "amount": f"{r['cost']:.2f}"} for r in costs.detail(results)])

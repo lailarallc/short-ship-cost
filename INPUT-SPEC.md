@@ -21,7 +21,9 @@ results in `client-output/`, and both are ignored by git.
 
 ## Orders and shipments, in one file (`--input`)
 
-One row per item on an order. `line_id` is needed only when there is no `order_id`.
+One row per item on an order. `line_id` is needed when there is no `order_id`.
+Without it, an order line listed twice is asked about and not priced, because it
+could be two lines or one line shipped in parts.
 
 | Column | Type | Used for |
 |---|---|---|
@@ -87,4 +89,5 @@ as margin.
 
 The run stops with a Data Readiness Report when a required column is missing,
 when a column that is there can't be read, or when none of the four costs can be
-priced. A missing optional file never stops it.
+priced. A missing optional file never stops it. A blank cell leaves only that
+retailer's cost unpriced or part priced, and the report marks it "(part)".

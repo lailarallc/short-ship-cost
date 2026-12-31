@@ -258,3 +258,71 @@ def test_nothing_is_written_under_web(tmp_path):
     with pytest.raises(client_mode.ConfigError, match="web"):
         client_mode.run(str(_cfg(tmp_path)), str(_write(tmp_path)), str(out))
     assert not out.exists()
+
+
+# --- One retailer's gap stays that retailer's gap ------------------------------
+
+HEAD = "order_id,retailer,sku,units_ordered,units_shipped,unit_price,case_size\n"
+DECLARED = {"short_ship_reasons": {"deductions": "shortage", "chargebacks": ["shortage"]}}
+
+
+def _run(d, text=None, out="out", more=None, **files):
+    paths = {k: str(_write(d, v, f"{k}.csv")) for k, v in files.items()}
+    return client_mode.run(str(_set(_cfg(d), **DECLARED, **(more or {}))), str(_write(d, text)) if text else None,
+                           str(d / out), **paths)
+
+
+@pytest.mark.parametrize("line, more, asks", [
+    ("P2,UNFI,A,10,5,,12", {}, "Needs the price on each line for UNFI"),
+    ("P2,UNFI,A,10,5,120,", {"quantities_in": "cases", "prices_per": "case"}, "Needs units in a case for UNFI"),
+])
+def test_one_retailers_blank_does_not_stop_the_others(tmp_path, line, more, asks):
+    res = _run(tmp_path, HEAD + "P1,Walmart,A,10,9,120,12\n" + line + "\n", more=more)
+    assert res["status"] == "ok"
+    assert res["partly"] == ["forgone_revenue"] and res["total_forgone"] == 120.00
+    assert asks in _page(res)
+
+
+def test_unfilled_fine_terms_leave_only_that_retailer_unpriced(tmp_path):
+    res = _run(tmp_path, HEAD + "P1,Walmart,A,10,9,120,12\nP2,Costco,A,10,9,120,12\n",
+               fine_terms="retailer,fine_basis,fine_rate\nWalmart,flat,50\nCostco,flat,\n")
+    assert res["partly"] == ["compliance_fines"] and res["costs"]["compliance_fines"] == 50.0
+    assert "fine terms for Costco" in _page(res)
+
+
+def test_no_orders_means_fines_and_forgone_sales_are_unpriced(tmp_path):
+    res = _run(tmp_path, fine_terms="retailer,fine_basis,fine_rate\nWalmart,flat,250\n",
+               deductions="retailer,reason,amount\nWalmart,Shortage,75\n")
+    assert res["priced"] == ["deductions"] and res["total"] == 75.00
+    assert res["unpriced"] == ["forgone_revenue", "compliance_fines", "chargebacks"]
+    assert _page(res).count("Needs orders and shipments.") >= 2
+
+
+def test_a_repeated_order_line_is_a_question_not_a_shortage(tmp_path):
+    res = _run(tmp_path, HEAD + "P1,Walmart,A,100,60,10,\nP1,Walmart,A,100,40,10,\nP2,Walmart,A,10,9,10,\n")
+    assert res["total_forgone"] == 10.00 and res["partly"] == ["forgone_revenue"]
+    assert any("order P1, item A" in q for q in res["questions"])
+
+
+def test_short_ship_rows_with_no_amount_are_not_zero(tmp_path):
+    res = _run(tmp_path, LEDGER, chargebacks="retailer,reason,amount\nWalmart,shortage,\nWalmart,promo,5\n")
+    assert res["costs"]["chargebacks"] is None
+
+
+def test_a_row_with_no_reason_leaves_the_cost_part_priced(tmp_path):
+    res = _run(tmp_path, LEDGER, deductions="retailer,reason,amount\nWalmart,SHORTAGE,100\nWalmart,,500\n")
+    assert res["costs"]["deductions"] == 100 and "deductions" in res["partly"]
+    assert "Needs a reason on every row for Walmart" in _page(res)
+
+
+def test_a_deduction_is_not_shared_over_only_the_priced_items(tmp_path):
+    res = _run(tmp_path, HEAD + "P1,Walmart,A,10,10,10,\nP1,Walmart,B,10,10,,\n",
+               deductions="retailer,reason,amount,order_id\nWalmart,shortage,100,P1\n")
+    detail = Path(res["detail_csv"]).read_text(encoding="utf-8")
+    assert "Deductions,Walmart,Not tied to an item,Not tied to a month,100.00" in detail
+
+
+def test_a_blank_item_does_not_crash_the_run(tmp_path):
+    rows = "".join(f"L{i},Walmart,{'' if i == 1 else 'A'},2023-01-07,10,9,10,4\n" for i in range(1, 61))
+    res = _run(tmp_path, LEDGER.split("\n")[0] + "\n" + rows)
+    assert res["status"] == "ok" and res["total_forgone"] == 600.00

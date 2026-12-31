@@ -79,6 +79,13 @@ def test_the_csvs_add_up_to_the_report(result):
     by_retailer = {r["retailer"]: r for r in csv.DictReader(open(result["csv"], encoding="utf-8"))}
     assert by_retailer["Bellmont Foods"]["compliance_fines"] == "not priced"
     assert by_retailer["Bellmont Foods"]["deductions"] == "45.00"
+    assert by_retailer["Bellmont Foods"]["part_priced"] == ""
+    assert by_retailer["Tri-County Distribution"]["part_priced"] == "forgone_revenue; fill_rate"
+
+
+def test_a_retailer_with_an_unsettled_order_is_marked_part(page):
+    assert "$630 (part)" in page and "85.00% (part)" in page
+    assert "order lines left out: 1" in page
 
 
 def test_these_results_cannot_be_published(result, tmp_path):

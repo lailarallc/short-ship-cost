@@ -10,6 +10,7 @@ An order line is a dict:
     units_shipped, unit_price, unit_cost, unit_margin, case_size
 
 A value the caller does not have is None or left out. It is never guessed. A
+line the caller can't settle carries lacks=(need, ...) and is not priced. A
 cost that can't be worked out comes back with status "unpriced" and total_cost
 None, so nothing downstream can add it up as a zero.
 """
@@ -26,6 +27,8 @@ BUFFER_TARGETS = (0.95, 0.97, 0.98, 0.99)
 
 # What is missing, and where a business usually finds it.
 SOURCES = {
+    "orders": ("orders and shipments", "the order export and the shipment file"),
+    "repeats": ("an answer on order lines listed more than once", "the order export"),
     "order_id": ("the order number on each line", "the shipment file or the order export"),
     "units_ordered": ("units ordered", "the order export"),
     "units_shipped": ("units shipped", "the shipment file"),
@@ -37,6 +40,7 @@ SOURCES = {
     "chargebacks": ("the chargeback list with reasons", "the retailer portal or accounts receivable"),
     "deductions": ("the deduction list with reasons", "remittance advices or accounts receivable"),
     "amount": ("the amount on every row", "the file the row came from"),
+    "reason": ("a reason on every row", "the retailer portal or the remittance advice"),
     "reasons": ("which reason codes mean shipped short", "your deductions team or the retailer's code list"),
 }
 
@@ -56,10 +60,12 @@ FINE_NEEDS = {
 def gap(need: str, partner: str | None = None) -> dict:
     """One thing that is missing. partner None means it is missing for everyone."""
     missing, source = SOURCES[need]
-    return {"partner": partner, "missing": missing, "source": source}
+    return {"need": need, "partner": partner, "missing": missing, "source": source}
 
 
 def _lacks(line: dict, needs) -> list[str]:
+    if line.get("lacks"):
+        return list(line["lacks"])
     return [n for n in needs if line.get(n) is None or (n == "case_size" and line[n] <= 0)]
 
 
@@ -142,11 +148,13 @@ def _month(line: dict) -> str | None:
 
 
 def units(lines: list[dict]) -> dict:
-    """Units ordered, shipped and short, on the lines that say both."""
+    """Units ordered, shipped and short, on the lines that say both. left_out counts the rest."""
+    every = len(lines)
     lines = [L for L in lines if not _lacks(L, ("units_ordered", "units_shipped"))]
     ordered = fsum(L["units_ordered"] for L in lines)
     shipped = fsum(L["units_shipped"] for L in lines)
     return {"ordered": ordered, "shipped": shipped, "short": fsum(_short(L) for L in lines),
+            "left_out": every - len(lines),
             "fill": shipped / ordered if ordered else 1.0}
 
 
@@ -159,9 +167,15 @@ def sales(lines: list[dict]) -> dict:
 
 
 def order_values(lines: list[dict]) -> list[tuple]:
-    """What each item is worth on its order: [(order_id, item, ordered value)]."""
+    """What each item is worth on its order: [(order_id, item, ordered value)].
+
+    An order with any item of unknown value is left out whole, so nothing is
+    shared over only the items that happen to have a price.
+    """
+    needs = ("order_id", "units_ordered", "unit_price")
+    unknown = {L.get("order_id") for L in lines if _lacks(L, needs)}
     return [(L["order_id"], L["item"], L["units_ordered"] * L["unit_price"]) for L in lines
-            if not _lacks(L, ("order_id", "units_ordered", "unit_price"))]
+            if L.get("order_id") not in unknown]
 
 
 def sales_by_month(lines: list[dict]) -> dict[str, dict]:
@@ -185,6 +199,8 @@ def forgone_sales(lines: list[dict], *, basis: str = "revenue", round_lines: boo
     round_lines rounds each line to the cent before adding, as the client report
     always has. The demo adds first.
     """
+    if not lines:
+        return unpriced(FORGONE, [gap("orders")])
     gaps, rows, priced = _Gaps(), [], False
     for L in lines:
         lacking = _lacks(L, ("units_ordered", "units_shipped"))
@@ -193,7 +209,7 @@ def forgone_sales(lines: list[dict], *, basis: str = "revenue", round_lines: boo
             value = L.get("unit_margin")
             if value is None and not _lacks(L, ("unit_price", "unit_cost")):
                 value = L["unit_price"] - L["unit_cost"]
-        if value is None:
+        if value is None and not L.get("lacks"):
             lacking.append("unit_margin" if basis == "margin" else "unit_price")
         if lacking:
             gaps.add(lacking, L["partner"])
@@ -247,8 +263,8 @@ def compliance_fines(lines: list[dict], terms: dict[str, tuple] | None) -> dict:
     terms: {partner: (how it is worked out, rate, fill target)}. A partner that
     was shorted and has no terms is a gap. It does not read as no fine.
     """
-    if terms is None:
-        return unpriced(FINES, [gap("terms")])
+    if terms is None or not lines:
+        return unpriced(FINES, [gap(n) for n, absent in (("orders", not lines), ("terms", terms is None)) if absent])
     orders = defaultdict(list)
     for i, L in enumerate(lines):
         # Without an order number each line stands alone, which is enough for a fine by the case.
@@ -303,6 +319,9 @@ def _taken(dimension: str, table: list[dict] | None, reasons, shares: dict) -> d
         return unpriced(dimension, [gap(dimension)])
     gaps, rows, counted = _Gaps(), [], 0
     for r in table:
+        if not r["reason"]:
+            gaps.add(("reason",), r["partner"])
+            continue
         if r["reason"] not in reasons:
             continue
         counted += 1
@@ -312,7 +331,8 @@ def _taken(dimension: str, table: list[dict] | None, reasons, shares: dict) -> d
         split = [(r["item"], 1.0)] if r.get("item") else shares.get(r.get("order_id"), [(NO_ITEM, 1.0)])
         rows += [{"retailer": r["partner"], "sku": item, "month": r["month"], "cost": r["amount"] * share}
                  for item, share in split]
-    return {**_priced(dimension, rows, gaps.list()), "rows_read": len(table), "rows_counted": counted}
+    result = _priced(dimension, rows, gaps.list()) if rows or not gaps.found else unpriced(dimension, gaps.list())
+    return {**result, "rows_read": len(table), "rows_counted": counted}
 
 
 # ---------------------------------------------------------------------------
@@ -333,6 +353,11 @@ def cost_for(result: dict, partner: str) -> float | None:
     if partner not in found and partner in {g["partner"] for g in result["gaps"]}:
         return None
     return found.get(partner, 0.0)
+
+
+def partly_for(result: dict, partner: str) -> bool:
+    """True when a partner's figure leaves something out."""
+    return cost_for(result, partner) is not None and partner in {g["partner"] for g in result["gaps"]}
 
 
 def by_item(results: dict[str, dict]) -> list[tuple[str, float]]:
