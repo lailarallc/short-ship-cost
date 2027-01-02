@@ -159,6 +159,7 @@ def load_order_lines(conn, kind: str) -> list[dict]:
             ol.unit_price,
             sc.cogs_per_unit,
             pm.case_pack_qty
+        -- raw.retailer_shipment_lines and raw.retailer_orders, then raw.distributor_shipment_lines and raw.distributor_orders
         FROM raw.{kind}_shipment_lines sl
         JOIN raw.{kind}_shipments s  ON sl.shipment_id = s.shipment_id
         JOIN raw.{kind}_orders o     ON s.order_id = o.order_id
