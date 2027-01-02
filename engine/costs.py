@@ -382,21 +382,26 @@ def detail(results: dict[str, dict]) -> list[dict]:
 # What if fill were higher
 # ---------------------------------------------------------------------------
 
-def simulate_buffer(lines: list[dict], results: dict[str, dict], terms: dict, current_fill: float) -> list[dict]:
+def simulate_buffer(lines: list[dict], results: dict[str, dict], terms: dict, current_fill: float,
+                    fined_lines: list[dict] | None = None) -> list[dict]:
     """The four costs with every line lifted to at least each target fill.
 
     Forgone sales and fines are worked out again on the lifted lines.
     Chargebacks and deductions are events that happened, so they are scaled by
     the share of the shortfall that would remain. Every cost must be priced.
+    fined_lines: the lines fines are worked out on, when that is not all of
+    them (a partner whose actual fines are in the chargebacks is not modeled too).
     """
+    def lift(rows, target):
+        return [{**L, "units_shipped": min(L["units_ordered"], max(L["units_shipped"], round(L["units_ordered"] * target)))}
+                for L in rows]
+
     scenarios = []
     for target in BUFFER_TARGETS:
-        lifted = [{**L, "units_shipped": min(L["units_ordered"], max(L["units_shipped"], round(L["units_ordered"] * target)))}
-                  for L in lines]
         left = max(0.0, min(1.0, (1.0 - target) / (1.0 - current_fill))) if current_fill < 1.0 else 0.0
         after = {
-            FORGONE: forgone_sales(lifted)["total_cost"],
-            FINES: compliance_fines(lifted, terms)["total_cost"],
+            FORGONE: forgone_sales(lift(lines, target))["total_cost"],
+            FINES: compliance_fines(lift(lines if fined_lines is None else fined_lines, target), terms)["total_cost"],
             CHARGEBACKS: results[CHARGEBACKS]["total_cost"] * left,
             DEDUCTIONS: results[DEDUCTIONS]["total_cost"] * left,
         }

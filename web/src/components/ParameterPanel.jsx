@@ -129,7 +129,7 @@ export default function ParameterPanel({ open, onClose, validation }) {
           {GROUPS.map((g) => (
             <div key={g.title} className={styles.group}>
               <p className={styles.groupTitle}>{g.title}</p>
-              {g.fields.map((f) => (
+              {g.fields.filter((f) => f.key in baselineParams).map((f) => (
                 <ParameterField
                   key={f.key}
                   field={f}

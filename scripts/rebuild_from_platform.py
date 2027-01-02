@@ -92,6 +92,30 @@ FINE_SCHEDULE = {
 }
 
 
+# The platform books a retailer's or distributor's fine for a short load as
+# short_case_fine (since 2026-12-23; short_ship is no longer a chargeback).
+# A short line is also short-paid, and that is still a short_ship deduction.
+SHORT_LOAD_FINES = frozenset({"short_case_fine"})
+
+
+def modeled_terms(chargeback_rows: list[dict]) -> dict[str, tuple]:
+    """FINE_SCHEDULE less every partner whose own short-load fines are in the chargebacks.
+
+    Actual fines where they exist, modeled only where there are none: a
+    partner with both would be counted twice (owner ruling, 2026-12-31).
+    """
+    fined = {r["partner"] for r in chargeback_rows if r["reason"] in SHORT_LOAD_FINES}
+    return {name: terms for name, terms in FINE_SCHEDULE.items() if name not in fined}
+
+
+def lines_to_model(lines: list[dict], terms: dict[str, tuple]) -> list[dict]:
+    """The order lines compliance_fines prices: those of partners still on modeled terms."""
+    unknown = {L["partner"] for L in lines} - set(FINE_SCHEDULE)
+    if unknown:
+        raise SystemExit(f"No fine schedule for {sorted(unknown)}, so nothing was written.")
+    return [L for L in lines if L["partner"] in terms]
+
+
 def pg_connect():
     prod_guard.check(DATABASE_URL)
     return psycopg2.connect(DATABASE_URL)
@@ -107,9 +131,9 @@ def ch(partner_id: str) -> str:
 
 DESCRIPTIONS = {
     costs.FORGONE: "Units not shipped × wholesale price. Secondary: forgone contribution margin.",
-    costs.FINES: "Contractual OTIF fines applied to real shortfall events. "
-                 "Rates from industry-standard retailer compliance programs.",
-    costs.CHARGEBACKS: "Event-driven chargebacks for short_ship reason. "
+    costs.FINES: "Modeled OTIF fines on real shortfall events, for the partners with "
+                 "no actual short-load fines. Rates from industry-standard retailer compliance programs.",
+    costs.CHARGEBACKS: "Fines actually charged for short loads (short_case_fine). "
                        "Actual amounts from platform — no fallback rates.",
     costs.DEDUCTIONS: "Event-driven deductions for short_ship type. "
                       "Actual amounts withheld from remittance payments.",
@@ -130,8 +154,8 @@ def load_order_lines(conn, kind: str) -> list[dict]:
             o.{kind}_id AS partner_id,
             sl.sku,
             s.ship_date::text AS ship_date,
-            sl.units_ordered,
-            sl.units_shipped,
+            ol.units_current AS units_ordered,
+            LEAST(sl.units_shipped, ol.units_current) AS units_shipped,  -- units shipped over are never billed
             ol.unit_price,
             sc.cogs_per_unit,
             pm.case_pack_qty
@@ -233,7 +257,7 @@ def orders_by_month_rows(lines: list[dict]) -> list[dict]:
 # Write SQLite cost DB
 # ---------------------------------------------------------------------------
 
-def write_cost_db(results: dict, rev_info: dict, scenarios: list[dict]) -> None:
+def write_cost_db(results: dict, rev_info: dict, scenarios: list[dict], terms: dict) -> None:
     if COST_DB.exists():
         COST_DB.unlink()
     db = sqlite3.connect(COST_DB)
@@ -313,7 +337,7 @@ def write_cost_db(results: dict, rev_info: dict, scenarios: list[dict]) -> None:
                 (dim, r["month"], r["cost"]),
             )
 
-    for name, info in FINE_SCHEDULE.items():
+    for name, info in terms.items():
         basis_kind, rate, target = info
         cur.execute(
             "INSERT INTO cost_parameters VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -432,9 +456,9 @@ def _write_json(path: Path, data) -> int:
     return path.stat().st_size
 
 
-def _build_meta(rev_info: dict, start_date: str, end_date: str, total_skus: int = 50) -> dict:
+def _build_meta(rev_info: dict, terms: dict, start_date: str, end_date: str, total_skus: int = 50) -> dict:
     params = {}
-    for name, info in FINE_SCHEDULE.items():
+    for name, info in terms.items():
         basis_kind, rate, threshold = info
         key = f"fine_{name.lower().replace(' ', '_')}"
         params[key] = {
@@ -607,7 +631,7 @@ def _build_validation(results: dict, rev_info: dict) -> dict:
 
 
 def export_json(conn, results: dict, rev_info: dict, scenarios: list[dict],
-                orders_by_month: list[dict], start_date: str, end_date: str) -> None:
+                orders_by_month: list[dict], terms: dict, start_date: str, end_date: str) -> None:
     JSON_DIR.mkdir(parents=True, exist_ok=True)
     for f in JSON_DIR.glob("*.json"):
         f.unlink()
@@ -616,7 +640,7 @@ def export_json(conn, results: dict, rev_info: dict, scenarios: list[dict],
         cur.execute("SELECT COUNT(DISTINCT sku) FROM raw.product_master")
         total_skus = cur.fetchone()[0]
 
-    meta = _build_meta(rev_info, start_date, end_date, total_skus=total_skus)
+    meta = _build_meta(rev_info, terms, start_date, end_date, total_skus=total_skus)
     outputs = {
         "meta.json": meta,
         "cost_summary.json": _build_cost_summary(results, rev_info["total_shipped"]),
@@ -661,27 +685,32 @@ def main() -> int:
     start_date, end_date = compute_time_window(conn)
 
     print("Pricing the four costs...", flush=True)
+    charged = load_chargebacks(conn)
+    terms = modeled_terms(charged)
+    modeled = lines_to_model(lines, terms)
     results = {
         costs.FORGONE: costs.forgone_sales(lines),
-        costs.FINES: costs.compliance_fines(lines, FINE_SCHEDULE),
-        costs.CHARGEBACKS: costs.chargebacks(load_chargebacks(conn)),
+        costs.FINES: costs.compliance_fines(modeled, terms),
+        costs.CHARGEBACKS: costs.chargebacks(charged, SHORT_LOAD_FINES),
         costs.DEDUCTIONS: costs.deductions(load_deductions(conn), load_order_values(conn)),
     }
     for dim, res in results.items():
         if res["status"] != "priced":
             raise SystemExit(f"{dim} could not be fully priced, so nothing was written: {res['gaps']}")
+        if "rows_counted" in res and not res["rows_counted"]:
+            raise SystemExit(f"No {dim} row is for shipping short, so nothing was written: has the platform renamed a reason?")
         res["description"] = DESCRIPTIONS[dim]
     forgone_margin = costs.forgone_sales(lines, basis="margin")["total_cost"]
 
     print("Running buffer simulations...", flush=True)
-    scenarios = costs.simulate_buffer(lines, results, FINE_SCHEDULE, rev_info["overall_fill"])
+    scenarios = costs.simulate_buffer(lines, results, terms, rev_info["overall_fill"], fined_lines=modeled)
     orders_by_month = orders_by_month_rows(lines)
 
     print("Writing cost database...", flush=True)
-    write_cost_db(results, rev_info, scenarios)
+    write_cost_db(results, rev_info, scenarios, terms)
 
     print("Exporting JSON for React app...", flush=True)
-    export_json(conn, results, rev_info, scenarios, orders_by_month,
+    export_json(conn, results, rev_info, scenarios, orders_by_month, terms,
                 start_date, end_date)
 
     conn.close()

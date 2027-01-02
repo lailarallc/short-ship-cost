@@ -262,8 +262,10 @@ function AppShell({ data }) {
             <p>
               Four cost dimensions are computed from the gap between ordered
               and shipped quantities: forgone revenue, compliance fines,
-              chargebacks, and deductions. Compliance fines use
-              retailer-specific schedules (rate, basis, threshold) that can be
+              chargebacks, and deductions. Where a retailer or distributor
+              charged its own fines for short loads, those are the chargebacks.
+              For the rest, compliance fines are modeled on
+              schedules (rate, basis, threshold) that can be
               adjusted via the parameter panel. Chargebacks and deductions are
               actual platform events attributed to short-ship causes.
             </p>
