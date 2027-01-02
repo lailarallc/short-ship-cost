@@ -47,6 +47,7 @@ def platform(data: dict) -> sqlite3.Connection:
     """The made-up orders, laid out as the platform's raw tables."""
     conn = sqlite3.connect(":memory:", factory=_Connection)
     conn.row_factory = sqlite3.Row
+    conn.create_function("LEAST", -1, lambda *v: min((x for x in v if x is not None), default=None), deterministic=True)  # Postgres skips nulls
     conn.execute("ATTACH ':memory:' AS raw")
     conn.executescript("""
         CREATE TABLE raw.product_master (sku, product_name, product_line, case_pack_qty);
