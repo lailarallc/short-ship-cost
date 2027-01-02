@@ -55,7 +55,7 @@ def platform(data: dict) -> sqlite3.Connection:
     for kind in ("retailer", "distributor"):
         conn.executescript(f"""
             CREATE TABLE raw.{kind}_orders (order_id, {kind}_id);
-            CREATE TABLE raw.{kind}_order_lines (order_id, sku, units_ordered, unit_price, line_total);
+            CREATE TABLE raw.{kind}_order_lines (order_id, sku, units_ordered, units_current, unit_price, line_total);
             CREATE TABLE raw.{kind}_shipments (shipment_id, order_id, ship_date);
             CREATE TABLE raw.{kind}_shipment_lines (shipment_id, sku, units_ordered, units_shipped);
             CREATE TABLE raw.{kind}_chargebacks (month, {kind}_id, reason, sku, amount);
@@ -76,7 +76,7 @@ def platform(data: dict) -> sqlite3.Connection:
         add(f"{k}_orders", order, partner)
         add(f"{k}_shipments", f"S-{order}", order, day)
         for sku, ordered, shipped, price in lines:
-            add(f"{k}_order_lines", order, sku, ordered, price, round(ordered * price, 2))
+            add(f"{k}_order_lines", order, sku, ordered, ordered, price, round(ordered * price, 2))
             add(f"{k}_shipment_lines", f"S-{order}", sku, ordered, shipped)
     for partner, month, reason, sku, amount in data["chargebacks"]:
         add(f"{kind(partner)}_chargebacks", month, partner, reason, sku, amount)
@@ -96,6 +96,10 @@ def run_script(data: dict, out: Path) -> dict:
         mp.setattr(script, "JSON_DIR", out / "json")
         mp.setattr(script, "COST_DB", out / "cost.db")
         mp.setattr(script, "pg_connect", lambda: platform(data))
+        # The orders here carry the old chargeback name, and fines and the model side by side: the
+        # arithmetic is what is held still. tests/test_platform_fines.py holds which partner gets which.
+        mp.setattr(script, "SHORT_LOAD_FINES", frozenset({"short_ship"}))
+        mp.setattr(script, "modeled_terms", lambda charged: dict(script.FINE_SCHEDULE))
         assert script.main() == 0
     files = {p.name: json.loads(p.read_text(encoding="utf-8")) for p in sorted((out / "json").iterdir())}
     del files["meta.json"]["last_updated"]

@@ -834,13 +834,13 @@
    "dimension": "compliance_fines",
    "total_cost": 327.31,
    "pct_of_shipped": 0.0188,
-   "description": "Contractual OTIF fines applied to real shortfall events. Rates from industry-standard retailer compliance programs."
+   "description": "Modeled OTIF fines on real shortfall events, for the partners with no actual short-load fines. Rates from industry-standard retailer compliance programs."
   },
   {
    "dimension": "chargebacks",
    "total_cost": 196.89,
    "pct_of_shipped": 0.0113,
-   "description": "Event-driven chargebacks for short_ship reason. Actual amounts from platform — no fallback rates."
+   "description": "Fines actually charged for short loads (short_case_fine). Actual amounts from platform — no fallback rates."
   },
   {
    "dimension": "deductions",
